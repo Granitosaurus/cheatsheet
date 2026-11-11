@@ -18,11 +18,11 @@ does not report them yet).
 
 ## Build and run
 
-It is a standalone crate (not part of the compositor's build):
+A standalone crate:
 
 ```sh
-cargo build --release --manifest-path extras/cheatsheet/Cargo.toml
-extras/cheatsheet/target/release/driftwm-cheatsheet
+cargo build --release
+target/release/driftwm-cheatsheet
 ```
 
 `--from <file|->` reads the `bindings` JSON from a file or stdin instead of
