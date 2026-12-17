@@ -28,6 +28,16 @@ target/release/driftwm-cheatsheet
 `--from <file|->` reads the `bindings` JSON from a file or stdin instead of
 asking the compositor, to try it outside a session.
 
+## Install
+
+```sh
+nix profile install .          # from a checkout; `nix profile remove driftwm-cheatsheet` undoes it
+```
+
+or `nix build` and run `result/bin/driftwm-cheatsheet`. The package is `packages.<system>.default`
+of this flake, if you would rather pull it in as a flake input (note this repo is private, so
+the machine doing the fetching needs a key that can read it).
+
 ## Bind it to a key
 
 It is an ordinary terminal program, so any terminal will host it:
@@ -38,3 +48,9 @@ It is an ordinary terminal program, so any terminal will host it:
 ```
 
 Give that `app_id` a window rule to size and place it as a floating overlay.
+
+## Plans
+
+Today it shows driftwm's bindings only. The point of keeping it in its own repo is to teach it more
+sources, so one key answers "how do I do X?" across the desktop: kitty's and tridactyl's bindings
+next, each read from the program's own config or query command, in the same filterable list.
