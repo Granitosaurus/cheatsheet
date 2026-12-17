@@ -464,7 +464,7 @@ pub(crate) mod tests {
     #[test]
     fn commands_lose_their_paths_and_script_interpreter() {
         assert_eq!(
-            summarize_command("bash /home/dex/.config/driftwm/capture.sh shot-region"),
+            summarize_command("bash /home/user/.config/driftwm/capture.sh shot-region"),
             "capture.sh shot-region"
         );
         assert_eq!(summarize_command("bash -c 'pkill x'"), "bash -c 'pkill x'");
