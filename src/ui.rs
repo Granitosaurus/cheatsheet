@@ -12,11 +12,11 @@ const WHAT_MAX: usize = 52;
 const RAW_MIN: usize = 14;
 
 pub fn render(frame: &mut Frame, app: &mut App) {
-    let mut title = vec![format!(" {} ", app.title).bold()];
-    if !app.subtitle.is_empty() {
-        title.push(format!("· {} ", app.subtitle).dim());
-    }
-    let block = Block::bordered().title(Line::from(title));
+    let names: Vec<&str> = app.sources.iter().map(|s| s.name()).collect();
+    let block = Block::bordered().title(Line::from(vec![
+        " cheatsheet ".bold(),
+        format!("· {} ", names.join(" · ")).dim(),
+    ]));
     let inner = block.inner(frame.area());
     frame.render_widget(block, frame.area());
 
@@ -31,7 +31,7 @@ pub fn render(frame: &mut Frame, app: &mut App) {
         Paragraph::new(Line::from(vec![
             Span::styled("› ", Style::new().fg(Color::Cyan).bold()),
             if app.filter.is_empty() {
-                "type to filter".dim()
+                "type to filter · !k scopes to a source".dim()
             } else {
                 Span::raw(app.filter.clone())
             },
@@ -54,8 +54,8 @@ pub fn render(frame: &mut Frame, app: &mut App) {
         .skip(scroll)
         .take(height)
         .map(|row| match row {
-            Row::Header(group) => Line::from(Span::styled(
-                group.title().to_uppercase(),
+            Row::Header(source, group) => Line::from(Span::styled(
+                format!("{} · {}", source.name(), group.title()).to_uppercase(),
                 Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD),
             )),
             Row::Entry(e) => {
@@ -93,13 +93,17 @@ pub fn render(frame: &mut Frame, app: &mut App) {
     } else {
         format!("{entries} of {total}")
     };
-    frame.render_widget(
-        Paragraph::new(format!(
-            "{count} · ↑↓ PgUp PgDn scroll · Esc clear, then quit"
-        ))
-        .dim(),
-        footer,
-    );
+    let mut footer_line = vec![Span::styled(
+        format!("{count} · ↑↓ PgUp PgDn scroll · Esc clear, then quit"),
+        Style::new().add_modifier(Modifier::DIM),
+    )];
+    if !app.warnings.is_empty() {
+        footer_line.push(Span::styled(
+            format!(" · ⚠ {}", app.warnings.join("; ")),
+            Style::new().fg(Color::Yellow),
+        ));
+    }
+    frame.render_widget(Paragraph::new(Line::from(footer_line)), footer);
 
     app.viewport = height;
     app.scroll = scroll;
@@ -109,7 +113,7 @@ fn column_width(rows: &[Row], cap: usize, field: impl Fn(&crate::model::Entry) -
     rows.iter()
         .filter_map(|r| match r {
             Row::Entry(e) => Some(field(e).chars().count()),
-            Row::Header(_) => None,
+            Row::Header(..) => None,
         })
         .max()
         .unwrap_or(0)
@@ -133,7 +137,10 @@ mod tests {
     use ratatui::backend::TestBackend;
 
     use super::*;
-    use crate::model::{parse_reply, tests::SAMPLE};
+    use crate::model::{
+        entries, kitty_entries, parse_reply,
+        tests::{KITTY_SAMPLE, SAMPLE},
+    };
 
     fn screen(app: &mut App, width: u16, height: u16) -> Vec<String> {
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
@@ -151,22 +158,25 @@ mod tests {
     }
 
     fn app() -> App {
-        App::new(&parse_reply(SAMPLE).unwrap())
+        let mut all = entries(&parse_reply(SAMPLE).unwrap());
+        all.extend(kitty_entries(KITTY_SAMPLE).unwrap());
+        App::new(all, Vec::new(), String::new())
     }
 
     #[test]
     fn shows_sections_keys_wording_and_raw_actions() {
         let lines = screen(&mut app(), 100, 30).join("\n");
         for needle in [
-            "driftwm keybindings",
-            "mod = Super",
-            "APPS",
+            "cheatsheet",
+            "driftwm · kitty",
+            "DRIFTWM · APPS",
+            "KITTY · CLIPBOARD",
             "Super + Return",
             "Open a terminal",
             "exec-terminal",
-            "MODIFIER TAPS",
+            "DRIFTWM · MODIFIER TAPS",
             "Alt + Shift (tap)",
-            "9 bindings",
+            "14 bindings",
         ] {
             assert!(lines.contains(needle), "missing {needle:?} in:\n{lines}");
         }
@@ -177,7 +187,7 @@ mod tests {
         let mut app = app();
         app.edit_filter(|f| f.push_str("zoom"));
         let lines = screen(&mut app, 100, 30).join("\n");
-        assert!(lines.contains("2 of 9"), "{lines}");
+        assert!(lines.contains("2 of 14"), "{lines}");
         assert!(lines.contains("Zoom in"));
         assert!(!lines.contains("Open a terminal"));
     }
@@ -199,12 +209,14 @@ mod tests {
         app.scroll_by(10_000);
         let lines = screen(&mut app, 100, 12);
         assert!(app.scroll > 0 && app.scroll < 10_000);
-        assert!(lines.join("\n").contains("brand-new-action"), "{lines:?}");
+        assert!(lines.join("\n").contains("future_action"), "{lines:?}");
     }
 
     #[test]
     fn narrow_terminals_drop_the_raw_column_instead_of_overflowing() {
-        let lines = screen(&mut app(), 52, 20).join("\n");
+        let mut app = app();
+        app.edit_filter(|f| f.push_str("!d"));
+        let lines = screen(&mut app, 52, 20).join("\n");
         assert!(lines.contains("Open a terminal"));
         assert!(!lines.contains("exec-terminal"));
     }

@@ -1,6 +1,7 @@
-//! Cheatsheet of the keybindings the running driftwm has loaded, read from
-//! `driftwm msg --json bindings`. A plain terminal program: bind it to a key
-//! with `spawn <terminal> driftwm-cheatsheet`, or give it a scratchpad.
+//! Cheatsheet of keyboard shortcuts in one filterable list. Sources: the
+//! running driftwm (`driftwm msg --json bindings`) and kitty (its effective
+//! config, via `kitty +runpy`). A plain terminal program: bind it to a key with
+//! `spawn <terminal> driftwm-cheatsheet`, or give it a scratchpad.
 
 mod model;
 mod ui;
@@ -10,25 +11,30 @@ use std::process::{Command, ExitCode};
 
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
-use model::{App, kitty_entries, parse_reply};
+use model::{App, Entry, Source, entries, kitty_entries, parse_reply};
 
 /// Prints kitty's effective shortcuts as JSON; run via `kitty +runpy`.
 const KITTY_SCRIPT: &str = include_str!("kitty_bindings.py");
 
 const USAGE: &str = "\
-Usage: driftwm-cheatsheet [--from <file|->]
-       driftwm-cheatsheet kitty [--from <file|->]
+Usage: driftwm-cheatsheet [SOURCE...] [--driftwm-from <file|->] [--kitty-from <file|->]
 
-Shows the keybindings of the running driftwm, read from
-`driftwm msg --json bindings`. --from reads that JSON from a file (or stdin
-with `-`) instead, to try the cheatsheet outside a driftwm session.
+One list of keyboard shortcuts from several sources: the running driftwm
+(`driftwm msg --json bindings`) and kitty (defaults merged with your
+kitty.conf, read through `kitty +runpy`). A source that cannot be read is
+skipped with a warning in the footer.
 
-`kitty` shows kitty's keyboard shortcuts instead (defaults merged with your
-kitty.conf, read through `kitty +runpy`); --from takes the JSON that
-src/kitty_bindings.py prints.
+Type to filter: every word must match the keys, wording, action, section or
+source. A word starting with ! picks sources instead, by any prefix of the
+name (`!k tab` = kitty, filter `tab`); several bangs mean any of them.
+SOURCE words on the command line (driftwm, kitty) start with that bang
+already typed.
 
-Type to filter, ↑/↓ PgUp/PgDn Home/End to scroll, Esc to clear the filter and
-then quit.";
+--driftwm-from / --kitty-from (--from means --driftwm-from) read a source's
+JSON from a file (or stdin with `-`) instead, to try things outside a session;
+when given, only those sources are loaded.
+
+↑/↓ PgUp/PgDn Home/End scroll, Esc clears the filter and then quits.";
 
 fn main() -> ExitCode {
     match run() {
@@ -40,19 +46,38 @@ fn main() -> ExitCode {
     }
 }
 
+/// Where each source reads its data from.
+#[derive(Default)]
+struct Inputs {
+    driftwm: Option<String>,
+    kitty: Option<String>,
+}
+
 fn run() -> Result<(), String> {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let mut app = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
-        [] => driftwm_app(&fetch_from_driftwm()?)?,
-        ["--from", source] => driftwm_app(&read_source(source)?)?,
-        ["kitty"] => kitty_app(&fetch_from_kitty()?)?,
-        ["kitty", "--from", source] => kitty_app(&read_source(source)?)?,
-        ["-h" | "--help"] => {
-            println!("{USAGE}");
-            return Ok(());
+    let mut args = std::env::args().skip(1);
+    let mut inputs = Inputs::default();
+    let mut filter = String::new();
+    while let Some(arg) = args.next() {
+        let mut path = |flag: &str| {
+            args.next()
+                .ok_or_else(|| format!("{flag} needs a file or `-`"))
+        };
+        match arg.as_str() {
+            "-h" | "--help" => {
+                println!("{USAGE}");
+                return Ok(());
+            }
+            "--from" | "--driftwm-from" => inputs.driftwm = Some(path(&arg)?),
+            "--kitty-from" => inputs.kitty = Some(path(&arg)?),
+            word if Source::ALL.iter().any(|s| s.name() == word) => {
+                filter.push_str(&format!("!{word} "));
+            }
+            _ => return Err(format!("unrecognised argument {arg:?}\n\n{USAGE}")),
         }
-        _ => return Err(format!("unrecognised arguments\n\n{USAGE}")),
-    };
+    }
+
+    let (entries, warnings) = load(&inputs)?;
+    let mut app = App::new(entries, warnings, filter);
 
     let mut terminal = ratatui::init();
     let result = event_loop(&mut terminal, &mut app);
@@ -60,16 +85,47 @@ fn run() -> Result<(), String> {
     result.map_err(|e| e.to_string())
 }
 
-fn driftwm_app(json: &str) -> Result<App, String> {
-    Ok(App::new(&parse_reply(json)?))
+/// Every source's entries, in source order, plus a warning per source that
+/// failed. Fails only when nothing loaded.
+fn load(inputs: &Inputs) -> Result<(Vec<Entry>, Vec<String>), String> {
+    let explicit = inputs.driftwm.is_some() || inputs.kitty.is_some();
+    let mut all = Vec::new();
+    let mut warnings = Vec::new();
+    for source in Source::ALL {
+        let from = match source {
+            Source::Driftwm => &inputs.driftwm,
+            Source::Kitty => &inputs.kitty,
+        };
+        if explicit && from.is_none() {
+            continue;
+        }
+        let loaded = match (source, from) {
+            (Source::Driftwm, Some(f)) => read_source(f).and_then(|j| driftwm_entries(&j)),
+            (Source::Driftwm, None) => fetch_from_driftwm().and_then(|j| driftwm_entries(&j)),
+            (Source::Kitty, Some(f)) => read_source(f).and_then(|j| kitty_entries(&j)),
+            (Source::Kitty, None) => fetch_from_kitty().and_then(|j| kitty_entries(&j)),
+        };
+        match loaded {
+            Ok(entries) => all.extend(entries),
+            Err(e) => warnings.push(format!("{}: {}", source.name(), first_line(&e))),
+        }
+    }
+    if all.is_empty() {
+        return Err(if warnings.is_empty() {
+            "no shortcuts found".to_owned()
+        } else {
+            warnings.join("\n")
+        });
+    }
+    Ok((all, warnings))
 }
 
-fn kitty_app(json: &str) -> Result<App, String> {
-    Ok(App::with_entries(
-        "kitty shortcuts",
-        "kitty.conf merged with the defaults".to_owned(),
-        kitty_entries(json)?,
-    ))
+fn first_line(text: &str) -> &str {
+    text.lines().next().unwrap_or(text)
+}
+
+fn driftwm_entries(json: &str) -> Result<Vec<Entry>, String> {
+    Ok(entries(&parse_reply(json)?))
 }
 
 /// Ask kitty itself for its shortcuts: only its bundled interpreter can load
@@ -155,7 +211,11 @@ mod tests {
     use crate::model::tests::SAMPLE;
 
     fn app() -> App {
-        App::new(&parse_reply(SAMPLE).unwrap())
+        App::new(
+            entries(&parse_reply(SAMPLE).unwrap()),
+            Vec::new(),
+            String::new(),
+        )
     }
 
     fn press(app: &mut App, code: KeyCode) -> ControlFlow<()> {

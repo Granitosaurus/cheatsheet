@@ -11,7 +11,6 @@ struct BindingsReply {
 
 #[derive(Debug, Deserialize)]
 pub struct Bindings {
-    pub mod_key: String,
     pub keys: Vec<Binding>,
     pub taps: Vec<Binding>,
     pub mouse: Vec<Binding>,
@@ -72,8 +71,34 @@ impl Group {
     }
 }
 
+/// Where a shortcut comes from. Adding a program means adding a variant here, a
+/// loader that turns its output into `Entry`s, and a line in `main::load`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Source {
+    Driftwm,
+    Kitty,
+}
+
+impl Source {
+    pub const ALL: [Source; 2] = [Source::Driftwm, Source::Kitty];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Source::Driftwm => "driftwm",
+            Source::Kitty => "kitty",
+        }
+    }
+
+    /// The source a `!bang` (or a command-line word) names: any prefix of a
+    /// source's name selects it, so `!k` is kitty.
+    fn matches_bang(self, bang: &str) -> bool {
+        self.name().starts_with(&bang.to_lowercase())
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
+    pub source: Source,
     pub group: Group,
     /// The trigger, spelled for reading: `Super + Return`.
     pub keys: String,
@@ -85,11 +110,12 @@ pub struct Entry {
 impl Entry {
     fn haystack(&self) -> String {
         format!(
-            "{} {} {} {}",
+            "{} {} {} {} {}",
             self.keys,
             self.what,
             self.raw,
-            self.group.title()
+            self.group.title(),
+            self.source.name()
         )
         .to_lowercase()
     }
@@ -101,6 +127,7 @@ pub fn entries(bindings: &Bindings) -> Vec<Entry> {
     for b in &bindings.keys {
         let (group, what) = describe(&b.action);
         out.push(Entry {
+            source: Source::Driftwm,
             group,
             keys: pretty_trigger(&b.trigger, pretty_key_part),
             what,
@@ -115,6 +142,7 @@ pub fn entries(bindings: &Bindings) -> Vec<Entry> {
             _ => what,
         };
         out.push(Entry {
+            source: Source::Driftwm,
             group: Group::Mouse,
             keys: pretty_trigger(&b.trigger, pretty_mouse_part),
             what,
@@ -124,13 +152,16 @@ pub fn entries(bindings: &Bindings) -> Vec<Entry> {
     for b in &bindings.taps {
         let (_, what) = describe(&b.action);
         out.push(Entry {
+            source: Source::Driftwm,
             group: Group::Taps,
             keys: format!("{} (tap)", pretty_trigger(&b.trigger, pretty_key_part)),
             what,
             raw: b.action.clone(),
         });
     }
-    out.sort_by(|a, b| (a.group, &a.what, &a.keys).cmp(&(b.group, &b.what, &b.keys)));
+    out.sort_by(|a, b| {
+        (a.source, a.group, &a.what, &a.keys).cmp(&(b.source, b.group, &b.what, &b.keys))
+    });
     merge_same_action(out)
 }
 
@@ -142,7 +173,8 @@ fn merge_same_action(rows: Vec<Entry>) -> Vec<Entry> {
     for row in rows {
         match merged.last_mut() {
             Some(last)
-                if (last.group, &last.what, &last.raw) == (row.group, &row.what, &row.raw) =>
+                if (last.source, last.group, &last.what, &last.raw)
+                    == (row.source, row.group, &row.what, &row.raw) =>
             {
                 last.keys.push_str(" / ");
                 last.keys.push_str(&row.keys);
@@ -300,13 +332,6 @@ fn pretty_mouse_part(part: &str) -> String {
     }
 }
 
-fn capitalized(s: &str) -> String {
-    let mut chars = s.chars();
-    chars
-        .next()
-        .map_or_else(String::new, |c| c.to_uppercase().chain(chars).collect())
-}
-
 /// One shortcut as `kitty_bindings.py` prints it.
 #[derive(Debug, Deserialize)]
 struct KittyBinding {
@@ -324,6 +349,7 @@ pub fn kitty_entries(json: &str) -> Result<Vec<Entry>, String> {
         .map(|b| {
             let (group, what) = describe_kitty(&b.action);
             Entry {
+                source: Source::Kitty,
                 group,
                 keys: pretty_kitty_trigger(&b.trigger),
                 what,
@@ -331,7 +357,9 @@ pub fn kitty_entries(json: &str) -> Result<Vec<Entry>, String> {
             }
         })
         .collect();
-    out.sort_by(|a, b| (a.group, &a.what, &a.keys).cmp(&(b.group, &b.what, &b.keys)));
+    out.sort_by(|a, b| {
+        (a.source, a.group, &a.what, &a.keys).cmp(&(b.source, b.group, &b.what, &b.keys))
+    });
     Ok(merge_same_action(out))
 }
 
@@ -487,25 +515,57 @@ fn describe_kitten(arg: &str) -> String {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Row<'a> {
-    Header(Group),
+    Header(Source, Group),
     Entry(&'a Entry),
 }
 
-/// The entries matching every whitespace-separated term of `filter` (case
-/// insensitive, against keys, wording, raw action and section), each section
-/// preceded by a header.
+/// A filter line taken apart: `!bang` words pick sources, every other word is
+/// a term that must match.
+struct Query {
+    sources: Vec<String>,
+    terms: Vec<String>,
+}
+
+impl Query {
+    fn parse(filter: &str) -> Self {
+        let mut query = Query {
+            sources: Vec::new(),
+            terms: Vec::new(),
+        };
+        for word in filter.split_whitespace() {
+            match word.strip_prefix('!') {
+                Some(bang) if !bang.is_empty() => query.sources.push(bang.to_owned()),
+                _ => query.terms.push(word.to_lowercase()),
+            }
+        }
+        query
+    }
+
+    /// With no bang every source is in; with several, any of them.
+    fn allows(&self, source: Source) -> bool {
+        self.sources.is_empty() || self.sources.iter().any(|b| source.matches_bang(b))
+    }
+}
+
+/// The entries matching the filter: sources picked by `!bang` words (any
+/// prefix of a source name, several allowed) and every other word matching
+/// keys, wording, raw action, section or source name, case insensitively. Each
+/// source's section is preceded by a header.
 pub fn visible_rows<'a>(entries: &'a [Entry], filter: &str) -> Vec<Row<'a>> {
-    let terms: Vec<String> = filter.split_whitespace().map(str::to_lowercase).collect();
+    let query = Query::parse(filter);
     let mut rows = Vec::new();
     let mut current = None;
     for entry in entries {
-        let hay = entry.haystack();
-        if !terms.iter().all(|t| hay.contains(t.as_str())) {
+        if !query.allows(entry.source) {
             continue;
         }
-        if current != Some(entry.group) {
-            current = Some(entry.group);
-            rows.push(Row::Header(entry.group));
+        let hay = entry.haystack();
+        if !query.terms.iter().all(|t| hay.contains(t.as_str())) {
+            continue;
+        }
+        if current != Some((entry.source, entry.group)) {
+            current = Some((entry.source, entry.group));
+            rows.push(Row::Header(entry.source, entry.group));
         }
         rows.push(Row::Entry(entry));
     }
@@ -514,10 +574,10 @@ pub fn visible_rows<'a>(entries: &'a [Entry], filter: &str) -> Vec<Row<'a>> {
 
 #[derive(Debug)]
 pub struct App {
-    /// Window title, e.g. `driftwm keybindings`.
-    pub title: String,
-    /// Dim text after the title, e.g. `mod = Super`; may be empty.
-    pub subtitle: String,
+    /// Sources that loaded, in display order.
+    pub sources: Vec<Source>,
+    /// Sources that failed to load, with the reason; shown in the footer.
+    pub warnings: Vec<String>,
     pub entries: Vec<Entry>,
     pub filter: String,
     pub scroll: usize,
@@ -526,20 +586,16 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(bindings: &Bindings) -> Self {
-        Self::with_entries(
-            "driftwm keybindings",
-            format!("mod = {}", capitalized(&bindings.mod_key)),
-            entries(bindings),
-        )
-    }
-
-    pub fn with_entries(title: &str, subtitle: String, entries: Vec<Entry>) -> Self {
+    pub fn new(entries: Vec<Entry>, warnings: Vec<String>, filter: String) -> Self {
+        let sources = Source::ALL
+            .into_iter()
+            .filter(|s| entries.iter().any(|e| e.source == *s))
+            .collect();
         Self {
-            title: title.to_owned(),
-            subtitle,
+            sources,
+            warnings,
             entries,
-            filter: String::new(),
+            filter,
             scroll: 0,
             viewport: 10,
         }
@@ -634,7 +690,7 @@ pub(crate) mod tests {
         let headers: Vec<_> = visible_rows(&e, "")
             .into_iter()
             .filter_map(|r| match r {
-                Row::Header(g) => Some(g),
+                Row::Header(_, g) => Some(g),
                 Row::Entry(_) => None,
             })
             .collect();
@@ -702,7 +758,7 @@ pub(crate) mod tests {
         assert!(!visible_rows(&e, "modifier taps").is_empty());
     }
 
-    const KITTY_SAMPLE: &str = r#"[
+    pub(crate) const KITTY_SAMPLE: &str = r#"[
       {"trigger":"ctrl+shift+c","action":"copy_to_clipboard"},
       {"trigger":"ctrl+shift+equal","action":"change_font_size all +2.0"},
       {"trigger":"ctrl+shift+plus","action":"change_font_size all +2.0"},
@@ -742,5 +798,81 @@ pub(crate) mod tests {
                 .unwrap_err()
                 .contains("unexpected kitty output")
         );
+    }
+
+    fn visible_entries<'a>(e: &'a [Entry], filter: &str) -> Vec<&'a Entry> {
+        visible_rows(e, filter)
+            .into_iter()
+            .filter_map(|r| match r {
+                Row::Entry(e) => Some(e),
+                Row::Header(..) => None,
+            })
+            .collect()
+    }
+
+    fn both_sources() -> Vec<Entry> {
+        let mut all = sample();
+        all.extend(kitty_entries(KITTY_SAMPLE).unwrap());
+        all
+    }
+
+    #[test]
+    fn a_bang_scopes_to_a_source_by_any_prefix() {
+        let all = both_sources();
+        assert!(
+            visible_entries(&all, "!k")
+                .iter()
+                .all(|e| e.source == Source::Kitty)
+        );
+        assert!(visible_entries(&all, "!kitty").len() == visible_entries(&all, "!K").len());
+        assert!(
+            visible_entries(&all, "!d")
+                .iter()
+                .all(|e| e.source == Source::Driftwm)
+        );
+        assert!(visible_entries(&all, "!nope").is_empty());
+    }
+
+    #[test]
+    fn a_bang_combines_with_terms_and_with_other_bangs() {
+        let all = both_sources();
+        // "page" only matches kitty's scroll row, "close"/"zoom" only driftwm's
+        assert_eq!(visible_entries(&all, "!k page").len(), 1);
+        assert!(visible_entries(&all, "!d page").is_empty());
+        assert_eq!(
+            visible_entries(&all, "!k !d").len(),
+            visible_entries(&all, "").len()
+        );
+        // the bang can sit anywhere in the line
+        assert_eq!(visible_entries(&all, "page !k").len(), 1);
+        // a lone `!` is an ordinary character, not a bang
+        assert!(visible_entries(&all, "!").is_empty());
+    }
+
+    #[test]
+    fn the_source_name_is_searchable_without_a_bang() {
+        let all = both_sources();
+        // driftwm's `spawn kitty ...` row matches the word too, so a superset
+        let by_word = visible_entries(&all, "kitty");
+        assert!(
+            visible_entries(&all, "!k")
+                .iter()
+                .all(|e| by_word.contains(e))
+        );
+    }
+
+    #[test]
+    fn each_source_gets_its_own_headers_in_source_order() {
+        let all = both_sources();
+        let sources: Vec<Source> = visible_rows(&all, "")
+            .into_iter()
+            .filter_map(|r| match r {
+                Row::Header(s, _) => Some(s),
+                Row::Entry(_) => None,
+            })
+            .collect();
+        let first_kitty = sources.iter().position(|s| *s == Source::Kitty).unwrap();
+        assert!(sources[..first_kitty].iter().all(|s| *s == Source::Driftwm));
+        assert!(sources[first_kitty..].iter().all(|s| *s == Source::Kitty));
     }
 }

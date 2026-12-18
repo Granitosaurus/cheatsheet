@@ -1,30 +1,37 @@
 # driftwm-cheatsheet
 
-A terminal cheatsheet of the keybindings your running driftwm has loaded. It
-reads `driftwm msg --json bindings`, so it shows the *effective* bindings —
-built-in defaults merged with your config, including anything you unbound —
-and follows config reloads each time it is opened.
+One terminal cheatsheet of keyboard shortcuts from several sources, in a single
+filterable list. Sources today:
 
-Bindings are grouped (Apps, Windows, Navigation, Zoom, Bookmarks, Session,
-Mouse, Modifier taps), described in plain words, and shown next to the action
-as written in the config. Keys bound to the same action share a row.
+- **driftwm**: the bindings your running compositor has loaded
+  (`driftwm msg --json bindings`): built-in defaults merged with your config,
+  including anything you unbound. Gesture, touch and hot-corner bindings are
+  not listed (the request does not report them yet).
+- **kitty**: kitty's defaults merged with your `kitty.conf` (remaps and
+  removals included), read through `kitty +runpy` (`src/kitty_bindings.py`),
+  since only kitty's bundled interpreter can load its config parser. Multi-key
+  shortcuts read `Ctrl + Shift + P, F`. Mouse actions are not listed.
 
-- **Type** to filter (every word must match the keys, wording, action or
-  section); **Esc** clears the filter, then quits.
-- **↑ ↓ PgUp PgDn Home End** scroll.
+A source that cannot be read (driftwm not running, no kitty on the PATH) is
+skipped with a warning in the footer; the rest still show.
 
-Gesture, touch and hot-corner bindings are not listed (the `bindings` request
-does not report them yet).
+Each source is grouped into sections (driftwm: Apps, Windows, Navigation, Zoom,
+Bookmarks, Session, Mouse, Modifier taps; kitty: Windows, Clipboard,
+Scrollback, Tabs, Font and look, Kittens, Session), described in plain words,
+and shown next to the action as written in the config. Keys bound to the same
+action share a row.
 
-## kitty shortcuts
+- **Type** to filter: every word must match the keys, wording, action, section
+  or source name.
+- **`!bang`** words pick sources, DuckDuckGo style, by any prefix of the name:
+  `!k tab` is kitty's tab shortcuts, `!d zoom` driftwm's zoom ones, `!k !d`
+  both. The bang can sit anywhere in the line.
+- **Esc** clears the filter, then quits. **↑ ↓ PgUp PgDn Home End** scroll.
+- `driftwm-cheatsheet kitty` starts with `!kitty` already typed (same for
+  `driftwm`), which suits a key per source.
 
-`driftwm-cheatsheet kitty` shows kitty's keyboard shortcuts the same way:
-kitty's defaults merged with your `kitty.conf` (remaps and removals included),
-grouped into Windows, Clipboard, Scrollback, Tabs, Font and look, Kittens and
-Session. It asks kitty itself through `kitty +runpy` (`src/kitty_bindings.py`),
-since only kitty's bundled interpreter can load its config parser; `--from`
-takes that script's JSON, as above. Multi-key shortcuts read `Ctrl + Shift + P, F`.
-Mouse actions are not listed.
+Adding a source (say tridactyl) is a variant in `model::Source`, a loader that
+turns its output into `Entry`s, and a line in `main::load`.
 
 ## Build and run
 
@@ -35,8 +42,9 @@ cargo build --release
 target/release/driftwm-cheatsheet
 ```
 
-`--from <file|->` reads the `bindings` JSON from a file or stdin instead of
-asking the compositor, to try it outside a session.
+`--driftwm-from <file|->` and `--kitty-from <file|->` read a source's JSON from a
+file or stdin instead of asking the program (`--from` means `--driftwm-from`); when
+given, only those sources load. Handy to try it outside a session.
 
 ## Install
 
@@ -61,6 +69,4 @@ Give that `app_id` a window rule to size and place it as a floating overlay.
 
 ## Plans
 
-Today it shows driftwm's bindings only. The point of keeping it in its own repo is to teach it more
-sources, so one key answers "how do I do X?" across the desktop: kitty's and tridactyl's bindings
-next, each read from the program's own config or query command, in the same filterable list.
+driftwm and kitty are in; tridactyl's bindings are next, read from its own config or query command.
