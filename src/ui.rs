@@ -43,7 +43,8 @@ pub fn render(frame: &mut Frame, app: &mut App) {
     let rows = app.rows();
     let height = usize::from(body.height);
     let width = usize::from(body.width);
-    let keys_w = column_width(&rows, KEYS_MAX, |e, line| &e.keys[line]);
+    let style = app.style;
+    let keys_w = column_width(&rows, KEYS_MAX, |e, line| &e.keys_in(style)[line]);
     let what_w = column_width(
         &rows,
         WHAT_MAX,
@@ -66,7 +67,7 @@ pub fn render(frame: &mut Frame, app: &mut App) {
                 let mut spans = vec![
                     Span::raw("  "),
                     Span::styled(
-                        fit(&e.keys[*line], keys_w),
+                        fit(&e.keys_in(style)[*line], keys_w),
                         Style::new().fg(Color::Cyan).add_modifier(Modifier::BOLD),
                     ),
                 ];
@@ -105,7 +106,10 @@ pub fn render(frame: &mut Frame, app: &mut App) {
         format!("{entries} of {total}")
     };
     let mut footer_line = vec![Span::styled(
-        format!("{count} · ↑↓ PgUp PgDn scroll · Esc clear, then quit"),
+        format!(
+            "{count} · ↑↓ PgUp PgDn scroll · Tab keys: {} · Esc clear, then quit",
+            app.style.label()
+        ),
         Style::new().add_modifier(Modifier::DIM),
     )];
     if !app.warnings.is_empty() {
@@ -153,7 +157,7 @@ mod tests {
 
     use super::*;
     use crate::model::{
-        entries, kitty_entries, parse_reply,
+        KeyStyle, entries, kitty_entries, parse_reply,
         tests::{KITTY_SAMPLE, SAMPLE},
     };
 
@@ -175,7 +179,7 @@ mod tests {
     fn app() -> App {
         let mut all = entries(&parse_reply(SAMPLE).unwrap());
         all.extend(kitty_entries(KITTY_SAMPLE).unwrap());
-        App::new(all, Vec::new(), String::new())
+        App::new(all, Vec::new(), String::new(), KeyStyle::Glyphs)
     }
 
     #[test]
@@ -186,11 +190,11 @@ mod tests {
             "driftwm · kitty",
             "DRIFTWM · APPS",
             "KITTY · CLIPBOARD",
-            "⌘⏎",
+            "⌘ ⏎",
             "Open a terminal",
             "exec-terminal",
             "DRIFTWM · MODIFIER TAPS",
-            "⌥⇧ tap",
+            "⌥ ⇧ tap",
             "14 bindings",
         ] {
             assert!(lines.contains(needle), "missing {needle:?} in:\n{lines}");
@@ -251,8 +255,18 @@ mod tests {
             .iter()
             .position(|l| l.contains("Bigger font"))
             .unwrap();
-        assert!(lines[first].contains("⌃⇧+"), "{lines:?}");
-        assert!(lines[first + 1].contains("⌃⇧="), "{lines:?}");
+        assert!(lines[first].contains("⌃ ⇧ +"), "{lines:?}");
+        assert!(lines[first + 1].contains("⌃ ⇧ ="), "{lines:?}");
         assert!(!lines[first + 1].contains("Bigger"), "{lines:?}");
+    }
+
+    #[test]
+    fn names_style_spells_the_keys_out() {
+        let mut app = app();
+        app.style = KeyStyle::Names;
+        let lines = screen(&mut app, 100, 30).join("\n");
+        assert!(lines.contains("Super + Return"), "{lines}");
+        assert!(lines.contains("Ctrl + Shift + C"), "{lines}");
+        assert!(!lines.contains("⌘"), "{lines}");
     }
 }

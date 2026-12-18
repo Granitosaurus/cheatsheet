@@ -11,13 +11,13 @@ use std::process::{Command, ExitCode};
 
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
-use model::{App, Entry, Source, entries, kitty_entries, parse_reply};
+use model::{App, Entry, KeyStyle, Source, entries, kitty_entries, parse_reply};
 
 /// Prints kitty's effective shortcuts as JSON; run via `kitty +runpy`.
 const KITTY_SCRIPT: &str = include_str!("kitty_bindings.py");
 
 const USAGE: &str = "\
-Usage: driftwm-cheatsheet [SOURCE...] [--driftwm-from <file|->] [--kitty-from <file|->]
+Usage: driftwm-cheatsheet [SOURCE...] [--keys glyphs|names] [--driftwm-from <file|->] [--kitty-from <file|->]
 
 One list of keyboard shortcuts from several sources: the running driftwm
 (`driftwm msg --json bindings`) and kitty (defaults merged with your
@@ -29,6 +29,10 @@ source. A word starting with ! picks sources instead, by any prefix of the
 name (`!k tab` = kitty, filter `tab`); several bangs mean any of them.
 SOURCE words on the command line (driftwm, kitty) start with that bang
 already typed.
+
+--keys picks how keys are drawn: glyphs (`⌃ ⇧ T`, the default) or names
+(`Ctrl + Shift + T`); Tab switches while it is open. Typing either form
+filters in both.
 
 --driftwm-from / --kitty-from (--from means --driftwm-from) read a source's
 JSON from a file (or stdin with `-`) instead, to try things outside a session;
@@ -57,11 +61,9 @@ fn run() -> Result<(), String> {
     let mut args = std::env::args().skip(1);
     let mut inputs = Inputs::default();
     let mut filter = String::new();
+    let mut style = KeyStyle::Glyphs;
     while let Some(arg) = args.next() {
-        let mut path = |flag: &str| {
-            args.next()
-                .ok_or_else(|| format!("{flag} needs a file or `-`"))
-        };
+        let mut path = |flag: &str| args.next().ok_or_else(|| format!("{flag} needs a value"));
         match arg.as_str() {
             "-h" | "--help" => {
                 println!("{USAGE}");
@@ -69,6 +71,11 @@ fn run() -> Result<(), String> {
             }
             "--from" | "--driftwm-from" => inputs.driftwm = Some(path(&arg)?),
             "--kitty-from" => inputs.kitty = Some(path(&arg)?),
+            "--keys" => {
+                let value = path(&arg)?;
+                style = KeyStyle::parse(&value)
+                    .ok_or_else(|| format!("--keys takes glyphs or names, not {value:?}"))?;
+            }
             word if Source::ALL.iter().any(|s| s.name() == word) => {
                 filter.push_str(&format!("!{word} "));
             }
@@ -77,7 +84,7 @@ fn run() -> Result<(), String> {
     }
 
     let (entries, warnings) = load(&inputs)?;
-    let mut app = App::new(entries, warnings, filter);
+    let mut app = App::new(entries, warnings, filter, style);
 
     let mut terminal = ratatui::init();
     let result = event_loop(&mut terminal, &mut app);
@@ -188,6 +195,7 @@ fn handle_key(app: &mut App, key: KeyEvent) -> std::ops::ControlFlow<()> {
         (KeyCode::Char('c'), true) => return std::ops::ControlFlow::Break(()),
         (KeyCode::Esc, _) if app.filter.is_empty() => return std::ops::ControlFlow::Break(()),
         (KeyCode::Esc, _) | (KeyCode::Char('u'), true) => app.edit_filter(String::clear),
+        (KeyCode::Tab, _) => app.style = app.style.toggled(),
         (KeyCode::Backspace, _) => app.edit_filter(|f| {
             f.pop();
         }),
@@ -215,6 +223,7 @@ mod tests {
             entries(&parse_reply(SAMPLE).unwrap()),
             Vec::new(),
             String::new(),
+            KeyStyle::Glyphs,
         )
     }
 
@@ -232,6 +241,17 @@ mod tests {
         assert!(press(&mut app, KeyCode::Esc).is_continue());
         assert_eq!(app.filter, "");
         assert!(press(&mut app, KeyCode::Esc).is_break());
+    }
+
+    #[test]
+    fn tab_switches_between_glyphs_and_names() {
+        let mut app = app();
+        assert_eq!(app.style, KeyStyle::Glyphs);
+        let _ = press(&mut app, KeyCode::Tab);
+        assert_eq!(app.style, KeyStyle::Names);
+        let _ = press(&mut app, KeyCode::Tab);
+        assert_eq!(app.style, KeyStyle::Glyphs);
+        assert_eq!(app.filter, "");
     }
 
     #[test]

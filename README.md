@@ -26,9 +26,11 @@ action share a row.
 - **`!bang`** words pick sources, DuckDuckGo style, by any prefix of the name:
   `!k tab` is kitty's tab shortcuts, `!d zoom` driftwm's zoom ones, `!k !d`
   both. The bang can sit anywhere in the line.
-- Keys are drawn as keycap glyphs: `⌘` Super, `⌃` Ctrl, `⌥` Alt, `⇧` Shift, run together with the key
-  (`⌃⇧T`), with `⏎ ⎋ ⌫ ␣ ⇥ ←↑↓→` for the keys that have a symbol and `‣` between the steps of a kitty
-  chord (`⌃⇧P ‣ F`). Typing the words (`super`, `ctrl`, `return`) still filters. An action bound to
+- Keys are drawn as keycap glyphs, spaced apart: `⌘` Super, `⌃` Ctrl, `⌥` Alt, `⇧` Shift, then the key
+  (`⌃ ⇧ T`), with `⏎ ⎋ ⌫ ␣ ⇥ ←↑↓→` for the keys that have a symbol and `‣` between the steps of a kitty
+  chord (`⌃ ⇧ P ‣ F`). Typing the words (`super`, `ctrl`, `return`) still filters.
+  **Tab** switches to spelled-out names (`Ctrl + Shift + T`) and back; `--keys glyphs|names` picks the
+  starting style. An action bound to
   several keys shows one key per line.
 - **Esc** clears the filter, then quits. **↑ ↓ PgUp PgDn Home End** scroll.
 - `driftwm-cheatsheet kitty` starts with `!kitty` already typed (same for
