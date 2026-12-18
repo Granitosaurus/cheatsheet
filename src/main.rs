@@ -10,14 +10,22 @@ use std::process::{Command, ExitCode};
 
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
-use model::{App, parse_reply};
+use model::{App, kitty_entries, parse_reply};
+
+/// Prints kitty's effective shortcuts as JSON; run via `kitty +runpy`.
+const KITTY_SCRIPT: &str = include_str!("kitty_bindings.py");
 
 const USAGE: &str = "\
 Usage: driftwm-cheatsheet [--from <file|->]
+       driftwm-cheatsheet kitty [--from <file|->]
 
 Shows the keybindings of the running driftwm, read from
 `driftwm msg --json bindings`. --from reads that JSON from a file (or stdin
 with `-`) instead, to try the cheatsheet outside a driftwm session.
+
+`kitty` shows kitty's keyboard shortcuts instead (defaults merged with your
+kitty.conf, read through `kitty +runpy`); --from takes the JSON that
+src/kitty_bindings.py prints.
 
 Type to filter, ↑/↓ PgUp/PgDn Home/End to scroll, Esc to clear the filter and
 then quit.";
@@ -34,21 +42,49 @@ fn main() -> ExitCode {
 
 fn run() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let json = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
-        [] => fetch_from_driftwm()?,
-        ["--from", source] => read_source(source)?,
+    let mut app = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        [] => driftwm_app(&fetch_from_driftwm()?)?,
+        ["--from", source] => driftwm_app(&read_source(source)?)?,
+        ["kitty"] => kitty_app(&fetch_from_kitty()?)?,
+        ["kitty", "--from", source] => kitty_app(&read_source(source)?)?,
         ["-h" | "--help"] => {
             println!("{USAGE}");
             return Ok(());
         }
         _ => return Err(format!("unrecognised arguments\n\n{USAGE}")),
     };
-    let mut app = App::new(&parse_reply(&json)?);
 
     let mut terminal = ratatui::init();
     let result = event_loop(&mut terminal, &mut app);
     ratatui::restore();
     result.map_err(|e| e.to_string())
+}
+
+fn driftwm_app(json: &str) -> Result<App, String> {
+    Ok(App::new(&parse_reply(json)?))
+}
+
+fn kitty_app(json: &str) -> Result<App, String> {
+    Ok(App::with_entries(
+        "kitty shortcuts",
+        "kitty.conf merged with the defaults".to_owned(),
+        kitty_entries(json)?,
+    ))
+}
+
+/// Ask kitty itself for its shortcuts: only its bundled interpreter can load
+/// its config parser.
+fn fetch_from_kitty() -> Result<String, String> {
+    let output = Command::new("kitty")
+        .args(["+runpy", KITTY_SCRIPT])
+        .output()
+        .map_err(|e| format!("cannot run `kitty`: {e}"))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let last = stderr.lines().last().unwrap_or("").trim();
+        return Err(format!("`kitty +runpy` failed: {last}"));
+    }
+    String::from_utf8(output.stdout).map_err(|e| e.to_string())
 }
 
 fn fetch_from_driftwm() -> Result<String, String> {

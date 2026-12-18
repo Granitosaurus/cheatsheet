@@ -16,6 +16,16 @@ as written in the config. Keys bound to the same action share a row.
 Gesture, touch and hot-corner bindings are not listed (the `bindings` request
 does not report them yet).
 
+## kitty shortcuts
+
+`driftwm-cheatsheet kitty` shows kitty's keyboard shortcuts the same way:
+kitty's defaults merged with your `kitty.conf` (remaps and removals included),
+grouped into Windows, Clipboard, Scrollback, Tabs, Font and look, Kittens and
+Session. It asks kitty itself through `kitty +runpy` (`src/kitty_bindings.py`),
+since only kitty's bundled interpreter can load its config parser; `--from`
+takes that script's JSON, as above. Multi-key shortcuts read `Ctrl + Shift + P, F`.
+Mouse actions are not listed.
+
 ## Build and run
 
 A standalone crate:

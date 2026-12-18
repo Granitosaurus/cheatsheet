@@ -12,10 +12,11 @@ const WHAT_MAX: usize = 52;
 const RAW_MIN: usize = 14;
 
 pub fn render(frame: &mut Frame, app: &mut App) {
-    let block = Block::bordered().title(Line::from(vec![
-        " driftwm keybindings ".bold(),
-        format!("· mod = {} ", capitalized(&app.mod_key)).dim(),
-    ]));
+    let mut title = vec![format!(" {} ", app.title).bold()];
+    if !app.subtitle.is_empty() {
+        title.push(format!("· {} ", app.subtitle).dim());
+    }
+    let block = Block::bordered().title(Line::from(title));
     let inner = block.inner(frame.area());
     frame.render_widget(block, frame.area());
 
@@ -124,13 +125,6 @@ fn fit(text: &str, width: usize) -> String {
         let kept: String = text.chars().take(width.saturating_sub(1)).collect();
         format!("{kept}…")
     }
-}
-
-fn capitalized(s: &str) -> String {
-    let mut chars = s.chars();
-    chars
-        .next()
-        .map_or_else(String::new, |c| c.to_uppercase().chain(chars).collect())
 }
 
 #[cfg(test)]
