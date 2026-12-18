@@ -43,8 +43,12 @@ pub fn render(frame: &mut Frame, app: &mut App) {
     let rows = app.rows();
     let height = usize::from(body.height);
     let width = usize::from(body.width);
-    let keys_w = column_width(&rows, KEYS_MAX, |e| &e.keys);
-    let what_w = column_width(&rows, WHAT_MAX, |e| &e.what);
+    let keys_w = column_width(&rows, KEYS_MAX, |e, line| &e.keys[line]);
+    let what_w = column_width(
+        &rows,
+        WHAT_MAX,
+        |e, line| if line == 0 { &e.what } else { "" },
+    );
     let show_raw = width > 2 + keys_w + 2 + what_w + 2 + RAW_MIN;
 
     let max_scroll = rows.len().saturating_sub(height);
@@ -58,16 +62,20 @@ pub fn render(frame: &mut Frame, app: &mut App) {
                 format!("{} · {}", source.name(), group.title()).to_uppercase(),
                 Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD),
             )),
-            Row::Entry(e) => {
+            Row::Entry(e, line) => {
                 let mut spans = vec![
                     Span::raw("  "),
                     Span::styled(
-                        fit(&e.keys, keys_w),
+                        fit(&e.keys[*line], keys_w),
                         Style::new().fg(Color::Cyan).add_modifier(Modifier::BOLD),
                     ),
-                    Span::raw("  "),
-                    Span::raw(fit(&e.what, what_w)),
                 ];
+                // further keys of the same action sit under the first, alone
+                if *line > 0 {
+                    return Line::from(spans);
+                }
+                spans.push(Span::raw("  "));
+                spans.push(Span::raw(fit(&e.what, what_w)));
                 if show_raw {
                     spans.push(Span::raw("  "));
                     spans.push(Span::styled(
@@ -86,7 +94,10 @@ pub fn render(frame: &mut Frame, app: &mut App) {
         frame.render_widget(Paragraph::new(lines), body);
     }
 
-    let entries = rows.iter().filter(|r| matches!(r, Row::Entry(_))).count();
+    let entries = rows
+        .iter()
+        .filter(|r| matches!(r, Row::Entry(_, 0)))
+        .count();
     let total = app.entries.len();
     let count = if entries == total {
         format!("{total} bindings")
@@ -109,10 +120,14 @@ pub fn render(frame: &mut Frame, app: &mut App) {
     app.scroll = scroll;
 }
 
-fn column_width(rows: &[Row], cap: usize, field: impl Fn(&crate::model::Entry) -> &str) -> usize {
+fn column_width(
+    rows: &[Row],
+    cap: usize,
+    field: impl Fn(&crate::model::Entry, usize) -> &str,
+) -> usize {
     rows.iter()
         .filter_map(|r| match r {
-            Row::Entry(e) => Some(field(e).chars().count()),
+            Row::Entry(e, line) => Some(field(e, *line).chars().count()),
             Row::Header(..) => None,
         })
         .max()
@@ -171,11 +186,11 @@ mod tests {
             "driftwm · kitty",
             "DRIFTWM · APPS",
             "KITTY · CLIPBOARD",
-            "Super + Return",
+            "⌘⏎",
             "Open a terminal",
             "exec-terminal",
             "DRIFTWM · MODIFIER TAPS",
-            "Alt + Shift (tap)",
+            "⌥⇧ tap",
             "14 bindings",
         ] {
             assert!(lines.contains(needle), "missing {needle:?} in:\n{lines}");
@@ -225,5 +240,19 @@ mod tests {
     fn long_text_is_cut_with_an_ellipsis() {
         assert_eq!(fit("abcdef", 4), "abc…");
         assert_eq!(fit("ab", 4), "ab  ");
+    }
+
+    #[test]
+    fn extra_keys_of_an_action_sit_under_the_first_with_no_wording() {
+        let mut app = app();
+        app.edit_filter(|f| f.push_str("bigger"));
+        let lines = screen(&mut app, 100, 12);
+        let first = lines
+            .iter()
+            .position(|l| l.contains("Bigger font"))
+            .unwrap();
+        assert!(lines[first].contains("⌃⇧+"), "{lines:?}");
+        assert!(lines[first + 1].contains("⌃⇧="), "{lines:?}");
+        assert!(!lines[first + 1].contains("Bigger"), "{lines:?}");
     }
 }

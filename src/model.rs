@@ -100,8 +100,12 @@ impl Source {
 pub struct Entry {
     pub source: Source,
     pub group: Group,
-    /// The trigger, spelled for reading: `Super + Return`.
-    pub keys: String,
+    /// The triggers bound to this action, as compact glyphs (`⌘⏎`), one per
+    /// line on screen.
+    pub keys: Vec<String>,
+    /// The same triggers spelled out (`Super + Return`), kept so typing
+    /// "super" or "ctrl" in the filter still finds them.
+    pub long_keys: Vec<String>,
     pub what: String,
     /// The action as written in the config.
     pub raw: String,
@@ -110,8 +114,9 @@ pub struct Entry {
 impl Entry {
     fn haystack(&self) -> String {
         format!(
-            "{} {} {} {} {}",
-            self.keys,
+            "{} {} {} {} {} {}",
+            self.keys.join(" "),
+            self.long_keys.join(" "),
             self.what,
             self.raw,
             self.group.title(),
@@ -129,7 +134,8 @@ pub fn entries(bindings: &Bindings) -> Vec<Entry> {
         out.push(Entry {
             source: Source::Driftwm,
             group,
-            keys: pretty_trigger(&b.trigger, pretty_key_part),
+            keys: vec![glyph_trigger(&b.trigger, false)],
+            long_keys: vec![pretty_trigger(&b.trigger, pretty_key_part)],
             what,
             raw: b.action.clone(),
         });
@@ -144,7 +150,8 @@ pub fn entries(bindings: &Bindings) -> Vec<Entry> {
         out.push(Entry {
             source: Source::Driftwm,
             group: Group::Mouse,
-            keys: pretty_trigger(&b.trigger, pretty_mouse_part),
+            keys: vec![glyph_trigger(&b.trigger, true)],
+            long_keys: vec![pretty_trigger(&b.trigger, pretty_mouse_part)],
             what,
             raw: b.action.clone(),
         });
@@ -154,7 +161,11 @@ pub fn entries(bindings: &Bindings) -> Vec<Entry> {
         out.push(Entry {
             source: Source::Driftwm,
             group: Group::Taps,
-            keys: format!("{} (tap)", pretty_trigger(&b.trigger, pretty_key_part)),
+            keys: vec![format!("{} tap", glyph_trigger(&b.trigger, false))],
+            long_keys: vec![format!(
+                "{} (tap)",
+                pretty_trigger(&b.trigger, pretty_key_part)
+            )],
             what,
             raw: b.action.clone(),
         });
@@ -166,7 +177,7 @@ pub fn entries(bindings: &Bindings) -> Vec<Entry> {
 }
 
 /// Fold rows that do the same thing into one, so `Super + Left` and `Super + H`
-/// bound to the same action read as `Super + Left / Super + H`. Expects `rows`
+/// bound to the same action become one row with a key per line. Expects `rows`
 /// sorted so such rows are adjacent.
 fn merge_same_action(rows: Vec<Entry>) -> Vec<Entry> {
     let mut merged: Vec<Entry> = Vec::new();
@@ -176,8 +187,8 @@ fn merge_same_action(rows: Vec<Entry>) -> Vec<Entry> {
                 if (last.source, last.group, &last.what, &last.raw)
                     == (row.source, row.group, &row.what, &row.raw) =>
             {
-                last.keys.push_str(" / ");
-                last.keys.push_str(&row.keys);
+                last.keys.extend(row.keys);
+                last.long_keys.extend(row.long_keys);
             }
             _ => merged.push(row),
         }
@@ -297,6 +308,86 @@ fn pretty_trigger(trigger: &str, part: fn(&str) -> String) -> String {
     trigger.split('+').map(part).collect::<Vec<_>>().join(" + ")
 }
 
+/// `super+Return` as `⌘⏎`: modifiers as the usual keycap symbols run
+/// together, then the key. Mouse triggers keep a space before the button name
+/// (`⌥ Left button`) since that is a word, not a key.
+fn glyph_trigger(trigger: &str, mouse: bool) -> String {
+    let mut mods = String::new();
+    let mut key = String::new();
+    for part in trigger.split('+') {
+        match modifier_glyph(part) {
+            Some(g) => mods.push_str(g),
+            None if mouse => key = pretty_mouse_part(part),
+            None => key = key_glyph(part),
+        }
+    }
+    if mouse && !mods.is_empty() && !key.is_empty() {
+        mods.push(' ');
+    }
+    mods + &key
+}
+
+/// kitty's `ctrl+shift+p > f` as `⌃⇧P ‣ F`.
+fn glyph_kitty_trigger(trigger: &str) -> String {
+    trigger
+        .split(" > ")
+        .map(|step| glyph_trigger(step, false))
+        .collect::<Vec<_>>()
+        .join(" ‣ ")
+}
+
+fn modifier_glyph(part: &str) -> Option<&'static str> {
+    Some(match part {
+        "super" => "⌘",
+        "ctrl" => "⌃",
+        "alt" => "⌥",
+        "shift" => "⇧",
+        "mod3" => "M3",
+        _ => return None,
+    })
+}
+
+/// A key name (xkb's `Return`, kitty's `page_up`, a bare character) as short as
+/// reads well: symbols for the keys that have a common one.
+fn key_glyph(name: &str) -> String {
+    let short = match name.to_lowercase().replace('_', "").as_str() {
+        "return" | "enter" | "kpenter" => "⏎",
+        "escape" | "esc" => "⎋",
+        "backspace" => "⌫",
+        "delete" => "⌦",
+        "tab" => "⇥",
+        "space" => "␣",
+        "up" => "↑",
+        "down" => "↓",
+        "left" => "←",
+        "right" => "→",
+        "pageup" | "prior" => "PgUp",
+        "pagedown" | "next" => "PgDn",
+        "insert" => "Ins",
+        "equal" => "=",
+        "plus" => "+",
+        "minus" => "-",
+        "comma" => ",",
+        "period" => ".",
+        "slash" => "/",
+        "backslash" => "\\",
+        "semicolon" => ";",
+        "apostrophe" => "'",
+        "grave" => "`",
+        "bracketleft" => "[",
+        "bracketright" => "]",
+        _ => "",
+    };
+    if !short.is_empty() {
+        return short.to_owned();
+    }
+    let mut chars = name.chars();
+    match (chars.next(), chars.next()) {
+        (Some(c), None) => c.to_uppercase().collect(),
+        _ => pretty_key_part(name),
+    }
+}
+
 fn pretty_modifier(part: &str) -> Option<&'static str> {
     Some(match part {
         "super" => "Super",
@@ -351,7 +442,8 @@ pub fn kitty_entries(json: &str) -> Result<Vec<Entry>, String> {
             Entry {
                 source: Source::Kitty,
                 group,
-                keys: pretty_kitty_trigger(&b.trigger),
+                keys: vec![glyph_kitty_trigger(&b.trigger)],
+                long_keys: vec![pretty_kitty_trigger(&b.trigger)],
                 what,
                 raw: b.action,
             }
@@ -516,7 +608,9 @@ fn describe_kitten(arg: &str) -> String {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Row<'a> {
     Header(Source, Group),
-    Entry(&'a Entry),
+    /// One line of an entry: line 0 carries the wording, later lines are the
+    /// further keys bound to the same action.
+    Entry(&'a Entry, usize),
 }
 
 /// A filter line taken apart: `!bang` words pick sources, every other word is
@@ -567,7 +661,7 @@ pub fn visible_rows<'a>(entries: &'a [Entry], filter: &str) -> Vec<Row<'a>> {
             current = Some((entry.source, entry.group));
             rows.push(Row::Header(entry.source, entry.group));
         }
-        rows.push(Row::Entry(entry));
+        rows.extend((0..entry.keys.len()).map(|line| Row::Entry(entry, line)));
     }
     rows
 }
@@ -657,27 +751,28 @@ pub(crate) mod tests {
     fn keys_read_like_keycaps() {
         let e = sample();
         let term = e.iter().find(|e| e.raw == "exec-terminal").unwrap();
-        assert_eq!(term.keys, "Super + Return");
+        assert_eq!(term.keys, ["⌘⏎"]);
+        assert_eq!(term.long_keys, ["Super + Return"]);
         assert_eq!(term.what, "Open a terminal");
         let close = e.iter().find(|e| e.raw == "close-window").unwrap();
-        assert_eq!(close.keys, "Super + Q");
+        assert_eq!(close.keys, ["⌘Q"]);
     }
 
     #[test]
     fn taps_and_mouse_get_their_own_sections_and_wording() {
         let e = sample();
         let tap = e.iter().find(|e| e.group == Group::Taps).unwrap();
-        assert_eq!(tap.keys, "Alt + Shift (tap)");
+        assert_eq!(tap.keys, ["⌥⇧ tap"]);
         let drag = e.iter().find(|e| e.raw == "move-window").unwrap();
         assert_eq!(drag.group, Group::Mouse);
-        assert_eq!(drag.keys, "Alt + Left button");
+        assert_eq!(drag.keys, ["⌥ Left button"]);
         assert_eq!(drag.what, "Move window (on a window)");
     }
 
     #[test]
     fn unknown_actions_fall_back_to_the_raw_string() {
         let e = sample();
-        let new = e.iter().find(|e| e.keys == "Super + Foo").unwrap();
+        let new = e.iter().find(|e| e.keys == ["⌘Foo"]).unwrap();
         assert_eq!(
             (new.group, new.what.as_str()),
             (Group::Other, "brand-new-action 3")
@@ -691,7 +786,7 @@ pub(crate) mod tests {
             .into_iter()
             .filter_map(|r| match r {
                 Row::Header(_, g) => Some(g),
-                Row::Entry(_) => None,
+                Row::Entry(..) => None,
             })
             .collect();
         assert_eq!(
@@ -714,7 +809,7 @@ pub(crate) mod tests {
         let hits = |q: &str| {
             visible_rows(&e, q)
                 .into_iter()
-                .filter(|r| matches!(r, Row::Entry(_)))
+                .filter(|r| matches!(r, Row::Entry(_, 0)))
                 .count()
         };
         assert_eq!(hits("ZOOM"), 2);
@@ -742,7 +837,8 @@ pub(crate) mod tests {
           {"trigger":"super+Right","action":"focus-nearest right"}]}}}"#;
         let e = entries(&parse_reply(json).unwrap());
         assert_eq!(e.len(), 2);
-        assert_eq!(e[0].keys, "Super + H / Super + Left");
+        assert_eq!(e[0].keys, ["⌘H", "⌘←"]);
+        assert_eq!(e[0].long_keys, ["Super + H", "Super + Left"]);
     }
 
     #[test]
@@ -771,15 +867,17 @@ pub(crate) mod tests {
         let e = kitty_entries(KITTY_SAMPLE).unwrap();
         let find = |raw: &str| e.iter().find(|e| e.raw == raw).unwrap();
         let copy = find("copy_to_clipboard");
+        assert_eq!(copy.keys, ["⌃⇧C"]);
         assert_eq!(
-            (copy.group, copy.keys.as_str(), copy.what.as_str()),
-            (Group::Clipboard, "Ctrl + Shift + C", "Copy the selection")
+            (copy.group, copy.what.as_str()),
+            (Group::Clipboard, "Copy the selection")
         );
+        assert_eq!(find("kitten hints --type path").keys, ["⌃⇧P ‣ ⇧F"]);
         assert_eq!(
-            find("kitten hints --type path").keys,
-            "Ctrl + Shift + P, Shift + F"
+            find("kitten hints --type path").long_keys,
+            ["Ctrl + Shift + P, Shift + F"]
         );
-        assert_eq!(find("scroll_page_up").keys, "Ctrl + Shift + Page up");
+        assert_eq!(find("scroll_page_up").keys, ["⌃⇧PgUp"]);
         assert_eq!(find("future_action 1").group, Group::Other);
     }
 
@@ -788,7 +886,7 @@ pub(crate) mod tests {
         let e = kitty_entries(KITTY_SAMPLE).unwrap();
         let bigger: Vec<_> = e.iter().filter(|e| e.what == "Bigger font").collect();
         assert_eq!(bigger.len(), 1);
-        assert_eq!(bigger[0].keys, "Ctrl + Shift + Equal / Ctrl + Shift + Plus");
+        assert_eq!(bigger[0].keys, ["⌃⇧+", "⌃⇧="]);
     }
 
     #[test]
@@ -804,7 +902,8 @@ pub(crate) mod tests {
         visible_rows(e, filter)
             .into_iter()
             .filter_map(|r| match r {
-                Row::Entry(e) => Some(e),
+                Row::Entry(e, 0) => Some(e),
+                Row::Entry(..) => None,
                 Row::Header(..) => None,
             })
             .collect()
@@ -868,11 +967,31 @@ pub(crate) mod tests {
             .into_iter()
             .filter_map(|r| match r {
                 Row::Header(s, _) => Some(s),
-                Row::Entry(_) => None,
+                Row::Entry(..) => None,
             })
             .collect();
         let first_kitty = sources.iter().position(|s| *s == Source::Kitty).unwrap();
         assert!(sources[..first_kitty].iter().all(|s| *s == Source::Driftwm));
         assert!(sources[first_kitty..].iter().all(|s| *s == Source::Kitty));
+    }
+
+    #[test]
+    fn modifier_words_still_filter_though_the_screen_shows_glyphs() {
+        let all = sample();
+        assert_eq!(visible_entries(&all, "ctrl").len(), 0);
+        assert!(!visible_entries(&all, "super return").is_empty());
+        assert!(!visible_entries(&all, "⌘⏎").is_empty());
+        let kitty = kitty_entries(KITTY_SAMPLE).unwrap();
+        assert_eq!(visible_entries(&kitty, "ctrl shift").len(), kitty.len());
+    }
+
+    #[test]
+    fn a_row_has_one_line_per_key() {
+        let kitty = kitty_entries(KITTY_SAMPLE).unwrap();
+        let lines = visible_rows(&kitty, "bigger")
+            .into_iter()
+            .filter(|r| matches!(r, Row::Entry(..)))
+            .count();
+        assert_eq!(lines, 2);
     }
 }

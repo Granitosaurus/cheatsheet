@@ -14,7 +14,7 @@ def main():
     def spell(single):
         mods = [n for bit, n in ((4, "ctrl"), (1, "shift"), (2, "alt"), (8, "super")) if single.mods & bit]
         name = functional_key_number_to_name_map.get(single.key)
-        return "+".join(mods + [name.lower() if name else {32: "space"}.get(single.key, chr(single.key))])
+        return "+".join(mods + [name.lower() if name else {32: "space", 43: "plus"}.get(single.key, chr(single.key))])
 
     explicit = os.path.expanduser("~/.config/kitty/kitty.conf")
     opts = load_config(explicit) if os.path.exists(explicit) else load_config()
