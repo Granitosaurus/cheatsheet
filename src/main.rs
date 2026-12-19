@@ -4,6 +4,7 @@
 //! `spawn <terminal> driftwm-cheatsheet`, or give it a scratchpad.
 
 mod model;
+mod tridactyl;
 mod ui;
 
 use std::io::Read;
@@ -12,30 +13,32 @@ use std::process::{Command, ExitCode};
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
 use model::{App, Entry, KeyStyle, Source, entries, kitty_entries, parse_reply};
+use tridactyl::tridactyl_entries;
 
 /// Prints kitty's effective shortcuts as JSON; run via `kitty +runpy`.
 const KITTY_SCRIPT: &str = include_str!("kitty_bindings.py");
 
 const USAGE: &str = "\
-Usage: driftwm-cheatsheet [SOURCE...] [--keys glyphs|names] [--driftwm-from <file|->] [--kitty-from <file|->]
+Usage: driftwm-cheatsheet [SOURCE...] [--keys glyphs|names] [--driftwm-from <file|->] [--kitty-from <file|->] [--tridactyl-from <file|->]
 
 One list of keyboard shortcuts from several sources: the running driftwm
 (`driftwm msg --json bindings`) and kitty (defaults merged with your
-kitty.conf, read through `kitty +runpy`). A source that cannot be read is
+kitty.conf, read through `kitty +runpy`) and tridactyl (its default normal-mode
+binds with your tridactylrc applied). A source that cannot be read is
 skipped with a warning in the footer.
 
 Type to filter: every word must match the keys, wording, action, section or
 source. A word starting with ! picks sources instead, by any prefix of the
 name (`!k tab` = kitty, filter `tab`); several bangs mean any of them.
-SOURCE words on the command line (driftwm, kitty) start with that bang
+SOURCE words on the command line (driftwm, kitty, tridactyl) start with that bang
 already typed.
 
 --keys picks how keys are drawn: glyphs (`⌃ ⇧ T`, the default) or names
 (`Ctrl + Shift + T`); Tab switches while it is open. Typing either form
 filters in both.
 
---driftwm-from / --kitty-from (--from means --driftwm-from) read a source's
-JSON from a file (or stdin with `-`) instead, to try things outside a session;
+--driftwm-from / --kitty-from / --tridactyl-from (--from means --driftwm-from)
+read a source's JSON (for tridactyl, a tridactylrc) from a file (or stdin with `-`) instead, to try things outside a session;
 when given, only those sources are loaded.
 
 ↑/↓ PgUp/PgDn Home/End scroll, Esc clears the filter and then quits.";
@@ -55,6 +58,7 @@ fn main() -> ExitCode {
 struct Inputs {
     driftwm: Option<String>,
     kitty: Option<String>,
+    tridactyl: Option<String>,
 }
 
 fn run() -> Result<(), String> {
@@ -71,6 +75,7 @@ fn run() -> Result<(), String> {
             }
             "--from" | "--driftwm-from" => inputs.driftwm = Some(path(&arg)?),
             "--kitty-from" => inputs.kitty = Some(path(&arg)?),
+            "--tridactyl-from" => inputs.tridactyl = Some(path(&arg)?),
             "--keys" => {
                 let value = path(&arg)?;
                 style = KeyStyle::parse(&value)
@@ -95,13 +100,14 @@ fn run() -> Result<(), String> {
 /// Every source's entries, in source order, plus a warning per source that
 /// failed. Fails only when nothing loaded.
 fn load(inputs: &Inputs) -> Result<(Vec<Entry>, Vec<String>), String> {
-    let explicit = inputs.driftwm.is_some() || inputs.kitty.is_some();
+    let explicit = inputs.driftwm.is_some() || inputs.kitty.is_some() || inputs.tridactyl.is_some();
     let mut all = Vec::new();
     let mut warnings = Vec::new();
     for source in Source::ALL {
         let from = match source {
             Source::Driftwm => &inputs.driftwm,
             Source::Kitty => &inputs.kitty,
+            Source::Tridactyl => &inputs.tridactyl,
         };
         if explicit && from.is_none() {
             continue;
@@ -111,6 +117,8 @@ fn load(inputs: &Inputs) -> Result<(Vec<Entry>, Vec<String>), String> {
             (Source::Driftwm, None) => fetch_from_driftwm().and_then(|j| driftwm_entries(&j)),
             (Source::Kitty, Some(f)) => read_source(f).and_then(|j| kitty_entries(&j)),
             (Source::Kitty, None) => fetch_from_kitty().and_then(|j| kitty_entries(&j)),
+            (Source::Tridactyl, Some(f)) => read_source(f).and_then(|rc| tridactyl_entries(&rc)),
+            (Source::Tridactyl, None) => tridactyl_entries(&read_tridactylrc()),
         };
         match loaded {
             Ok(entries) => all.extend(entries),
@@ -148,6 +156,25 @@ fn fetch_from_kitty() -> Result<String, String> {
         return Err(format!("`kitty +runpy` failed: {last}"));
     }
     String::from_utf8(output.stdout).map_err(|e| e.to_string())
+}
+
+/// The user's tridactylrc, wherever tridactyl looks for it (`$XDG_CONFIG_HOME`
+/// or `~/.config/tridactyl/tridactylrc`, then `~/.tridactylrc`); empty when
+/// there is none, so the defaults alone are shown.
+fn read_tridactylrc() -> String {
+    let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+    let config = std::env::var_os("XDG_CONFIG_HOME")
+        .map(std::path::PathBuf::from)
+        .or_else(|| home.as_ref().map(|h| h.join(".config")));
+    let candidates = [
+        config.map(|c| c.join("tridactyl/tridactylrc")),
+        home.map(|h| h.join(".tridactylrc")),
+    ];
+    candidates
+        .into_iter()
+        .flatten()
+        .find_map(|p| std::fs::read_to_string(p).ok())
+        .unwrap_or_default()
 }
 
 fn fetch_from_driftwm() -> Result<String, String> {

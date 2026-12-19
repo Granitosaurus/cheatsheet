@@ -41,6 +41,8 @@ pub enum Group {
     Bookmarks,
     Clipboard,
     Scrollback,
+    Scrolling,
+    Hints,
     Tabs,
     Font,
     Kittens,
@@ -60,6 +62,8 @@ impl Group {
             Group::Bookmarks => "Bookmarks",
             Group::Clipboard => "Clipboard",
             Group::Scrollback => "Scrollback",
+            Group::Scrolling => "Scrolling",
+            Group::Hints => "Hints",
             Group::Tabs => "Tabs",
             Group::Font => "Font and look",
             Group::Kittens => "Kittens",
@@ -77,15 +81,17 @@ impl Group {
 pub enum Source {
     Driftwm,
     Kitty,
+    Tridactyl,
 }
 
 impl Source {
-    pub const ALL: [Source; 2] = [Source::Driftwm, Source::Kitty];
+    pub const ALL: [Source; 3] = [Source::Driftwm, Source::Kitty, Source::Tridactyl];
 
     pub fn name(self) -> &'static str {
         match self {
             Source::Driftwm => "driftwm",
             Source::Kitty => "kitty",
+            Source::Tridactyl => "tridactyl",
         }
     }
 
@@ -179,7 +185,7 @@ pub fn entries(bindings: &Bindings) -> Vec<Entry> {
 /// Fold rows that do the same thing into one, so `Super + Left` and `Super + H`
 /// bound to the same action become one row with a key per line. Expects `rows`
 /// sorted so such rows are adjacent.
-fn merge_same_action(rows: Vec<Entry>) -> Vec<Entry> {
+pub(crate) fn merge_same_action(rows: Vec<Entry>) -> Vec<Entry> {
     let mut merged: Vec<Entry> = Vec::new();
     for row in rows {
         match merged.last_mut() {
@@ -310,7 +316,7 @@ fn pretty_trigger(trigger: &str, part: fn(&str) -> String) -> String {
 
 /// `super+Return` as `⌘ ⏎`: the modifiers as the usual keycap symbols, then
 /// the key, spaced apart so each glyph reads on its own.
-fn glyph_trigger(trigger: &str, mouse: bool) -> String {
+pub(crate) fn glyph_trigger(trigger: &str, mouse: bool) -> String {
     let mut tokens: Vec<String> = Vec::new();
     let mut key = None;
     for part in trigger.split('+') {
@@ -331,6 +337,60 @@ fn glyph_kitty_trigger(trigger: &str) -> String {
         .map(|step| glyph_trigger(step, false))
         .collect::<Vec<_>>()
         .join(" ‣ ")
+}
+
+/// One tridactyl key press: `j`, `G`, `<C-a>` or `<AS-Escape>`, split into
+/// modifier names (`ctrl`, ...) and the key as written. Bare characters keep
+/// their case: `G` is not `g`.
+fn tridactyl_step(step: &str) -> (Vec<&'static str>, String) {
+    let Some(inner) = step.strip_prefix('<').and_then(|s| s.strip_suffix('>')) else {
+        return (Vec::new(), step.to_owned());
+    };
+    let (mods, key) = match inner.split_once('-') {
+        Some((m, k)) if !k.is_empty() && m.chars().all(|c| "ACMS".contains(c)) => (m, k),
+        _ => ("", inner),
+    };
+    let names = mods
+        .chars()
+        .map(|c| match c {
+            'A' => "alt",
+            'C' => "ctrl",
+            'M' => "super",
+            _ => "shift",
+        })
+        .collect();
+    (names, key.to_owned())
+}
+
+/// A tridactyl key press as keycap glyphs: `<C-a>` as `⌃ A`.
+pub(crate) fn glyph_step(step: &str) -> String {
+    let (mods, key) = tridactyl_step(step);
+    let key = match key.strip_prefix("Arrow") {
+        Some(dir) => key_glyph(dir),
+        None if key.chars().count() == 1 && mods.is_empty() => key,
+        None if key.chars().count() == 1 => key.to_uppercase(),
+        None => key_glyph(&key),
+    };
+    mods.iter()
+        .filter_map(|m| modifier_glyph(m).map(str::to_owned))
+        .chain([key])
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// A tridactyl key press spelled out: `<C-a>` as `Ctrl + A`.
+pub(crate) fn pretty_step(step: &str) -> String {
+    let (mods, key) = tridactyl_step(step);
+    let key = match key.chars().count() {
+        1 if mods.is_empty() => key,
+        1 => key.to_uppercase(),
+        _ => pretty_key_part(key.strip_prefix("Arrow").unwrap_or(&key)),
+    };
+    mods.iter()
+        .filter_map(|m| pretty_modifier(m).map(str::to_owned))
+        .chain([key])
+        .collect::<Vec<_>>()
+        .join(" + ")
 }
 
 fn modifier_glyph(part: &str) -> Option<&'static str> {
@@ -385,7 +445,7 @@ fn key_glyph(name: &str) -> String {
     }
 }
 
-fn pretty_modifier(part: &str) -> Option<&'static str> {
+pub(crate) fn pretty_modifier(part: &str) -> Option<&'static str> {
     Some(match part {
         "super" => "Super",
         "ctrl" => "Ctrl",

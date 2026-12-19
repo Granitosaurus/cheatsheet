@@ -1,0 +1,622 @@
+[
+ {
+  "trigger": "<A-p>",
+  "action": "pin"
+ },
+ {
+  "trigger": "<A-m>",
+  "action": "mute toggle"
+ },
+ {
+  "trigger": "<F1>",
+  "action": "help"
+ },
+ {
+  "trigger": "o",
+  "action": "fillcmdline open"
+ },
+ {
+  "trigger": "O",
+  "action": "current_url open"
+ },
+ {
+  "trigger": "w",
+  "action": "fillcmdline winopen"
+ },
+ {
+  "trigger": "W",
+  "action": "current_url winopen"
+ },
+ {
+  "trigger": "t",
+  "action": "fillcmdline tabopen"
+ },
+ {
+  "trigger": "]]",
+  "action": "followpage next"
+ },
+ {
+  "trigger": "[[",
+  "action": "followpage prev"
+ },
+ {
+  "trigger": "[c",
+  "action": "urlincrement -1"
+ },
+ {
+  "trigger": "]c",
+  "action": "urlincrement 1"
+ },
+ {
+  "trigger": "<C-x>",
+  "action": "urlincrement -1"
+ },
+ {
+  "trigger": "<C-a>",
+  "action": "urlincrement 1"
+ },
+ {
+  "trigger": "T",
+  "action": "current_url tabopen"
+ },
+ {
+  "trigger": "yy",
+  "action": "clipboard yank"
+ },
+ {
+  "trigger": "ys",
+  "action": "clipboard yankshort"
+ },
+ {
+  "trigger": "yq",
+  "action": "text2qr --timeout 5"
+ },
+ {
+  "trigger": "yc",
+  "action": "clipboard yankcanon"
+ },
+ {
+  "trigger": "ym",
+  "action": "clipboard yankmd"
+ },
+ {
+  "trigger": "yo",
+  "action": "clipboard yankorg"
+ },
+ {
+  "trigger": "yt",
+  "action": "clipboard yanktitle"
+ },
+ {
+  "trigger": "gh",
+  "action": "home"
+ },
+ {
+  "trigger": "gH",
+  "action": "home true"
+ },
+ {
+  "trigger": "p",
+  "action": "clipboard open"
+ },
+ {
+  "trigger": "P",
+  "action": "clipboard tabopen"
+ },
+ {
+  "trigger": "j",
+  "action": "scrollline 10"
+ },
+ {
+  "trigger": "<C-e>",
+  "action": "scrollline 10"
+ },
+ {
+  "trigger": "k",
+  "action": "scrollline -10"
+ },
+ {
+  "trigger": "<C-y>",
+  "action": "scrollline -10"
+ },
+ {
+  "trigger": "h",
+  "action": "scrollpx -50"
+ },
+ {
+  "trigger": "l",
+  "action": "scrollpx 50"
+ },
+ {
+  "trigger": "G",
+  "action": "scrollto 100"
+ },
+ {
+  "trigger": "gg",
+  "action": "scrollto 0"
+ },
+ {
+  "trigger": "<C-u>",
+  "action": "scrollpage -0.5"
+ },
+ {
+  "trigger": "<C-d>",
+  "action": "scrollpage 0.5"
+ },
+ {
+  "trigger": "<C-f>",
+  "action": "scrollpage 1"
+ },
+ {
+  "trigger": "<C-b>",
+  "action": "scrollpage -1"
+ },
+ {
+  "trigger": "<C-v>",
+  "action": "nmode ignore 1 mode normal"
+ },
+ {
+  "trigger": "$",
+  "action": "scrollto 100 x"
+ },
+ {
+  "trigger": "^",
+  "action": "scrollto 0 x"
+ },
+ {
+  "trigger": "H",
+  "action": "back"
+ },
+ {
+  "trigger": "L",
+  "action": "forward"
+ },
+ {
+  "trigger": "<C-o>",
+  "action": "jumpprev"
+ },
+ {
+  "trigger": "<C-i>",
+  "action": "jumpnext"
+ },
+ {
+  "trigger": "d",
+  "action": "tabclose"
+ },
+ {
+  "trigger": "D",
+  "action": "js tri.excmds.composite('tabprev;', 'tabclose #')"
+ },
+ {
+  "trigger": "gx0",
+  "action": "tabclosealltoleft"
+ },
+ {
+  "trigger": "gx$",
+  "action": "tabclosealltoright"
+ },
+ {
+  "trigger": "<<",
+  "action": "tabmove -1"
+ },
+ {
+  "trigger": ">>",
+  "action": "tabmove +1"
+ },
+ {
+  "trigger": "u",
+  "action": "undo"
+ },
+ {
+  "trigger": "U",
+  "action": "undo window"
+ },
+ {
+  "trigger": "r",
+  "action": "reload"
+ },
+ {
+  "trigger": "R",
+  "action": "reloadhard"
+ },
+ {
+  "trigger": "x",
+  "action": "stop"
+ },
+ {
+  "trigger": "gi",
+  "action": "focusinput"
+ },
+ {
+  "trigger": "gI",
+  "action": "hintinput"
+ },
+ {
+  "trigger": "g?",
+  "action": "rot13"
+ },
+ {
+  "trigger": "g!",
+  "action": "jumble"
+ },
+ {
+  "trigger": "g;",
+  "action": "changelistjump -1"
+ },
+ {
+  "trigger": "J",
+  "action": "tabprev"
+ },
+ {
+  "trigger": "K",
+  "action": "tabnext"
+ },
+ {
+  "trigger": "gt",
+  "action": "tabnext_gt"
+ },
+ {
+  "trigger": "gT",
+  "action": "tabprev"
+ },
+ {
+  "trigger": "gsh",
+  "action": "splitnext"
+ },
+ {
+  "trigger": "gsl",
+  "action": "splitnext"
+ },
+ {
+  "trigger": "gsw",
+  "action": "splitnext"
+ },
+ {
+  "trigger": "g^",
+  "action": "tabfirst"
+ },
+ {
+  "trigger": "g0",
+  "action": "tabfirst"
+ },
+ {
+  "trigger": "g$",
+  "action": "tablast"
+ },
+ {
+  "trigger": "ga",
+  "action": "tabaudio"
+ },
+ {
+  "trigger": "gr",
+  "action": "reader"
+ },
+ {
+  "trigger": "gu",
+  "action": "urlparent"
+ },
+ {
+  "trigger": "gU",
+  "action": "urlroot"
+ },
+ {
+  "trigger": "gf",
+  "action": "viewsource"
+ },
+ {
+  "trigger": ":",
+  "action": "fillcmdline_notrail"
+ },
+ {
+  "trigger": "s",
+  "action": "fillcmdline open search"
+ },
+ {
+  "trigger": "S",
+  "action": "fillcmdline tabopen search"
+ },
+ {
+  "trigger": "M",
+  "action": "gobble 1 quickmark"
+ },
+ {
+  "trigger": "B",
+  "action": "fillcmdline taball"
+ },
+ {
+  "trigger": "b",
+  "action": "fillcmdline tab"
+ },
+ {
+  "trigger": "ZZ",
+  "action": "qall"
+ },
+ {
+  "trigger": "f",
+  "action": "hint"
+ },
+ {
+  "trigger": "F",
+  "action": "hint -b"
+ },
+ {
+  "trigger": "gF",
+  "action": "hint -qb"
+ },
+ {
+  "trigger": ";i",
+  "action": "hint -i"
+ },
+ {
+  "trigger": ";b",
+  "action": "hint -b"
+ },
+ {
+  "trigger": ";o",
+  "action": "hint"
+ },
+ {
+  "trigger": ";I",
+  "action": "hint -I"
+ },
+ {
+  "trigger": ";k",
+  "action": "hint -k"
+ },
+ {
+  "trigger": ";K",
+  "action": "hint -K"
+ },
+ {
+  "trigger": ";y",
+  "action": "hint -y"
+ },
+ {
+  "trigger": ";Y",
+  "action": "hint -cF img i => tri.excmds.yankimage(tri.urlutils.getAbsoluteURL(i.src))"
+ },
+ {
+  "trigger": ";p",
+  "action": "hint -p"
+ },
+ {
+  "trigger": ";h",
+  "action": "hint -h"
+ },
+ {
+  "trigger": "v",
+  "action": "hint -h"
+ },
+ {
+  "trigger": ";P",
+  "action": "hint -P"
+ },
+ {
+  "trigger": ";r",
+  "action": "hint -r"
+ },
+ {
+  "trigger": ";s",
+  "action": "hint -s"
+ },
+ {
+  "trigger": ";S",
+  "action": "hint -S"
+ },
+ {
+  "trigger": ";a",
+  "action": "hint -a"
+ },
+ {
+  "trigger": ";A",
+  "action": "hint -A"
+ },
+ {
+  "trigger": ";;",
+  "action": "hint -; *"
+ },
+ {
+  "trigger": ";#",
+  "action": "hint -#"
+ },
+ {
+  "trigger": ";v",
+  "action": "hint -W mpvsafe"
+ },
+ {
+  "trigger": ";V",
+  "action": "hint -V"
+ },
+ {
+  "trigger": ";w",
+  "action": "hint -w"
+ },
+ {
+  "trigger": ";t",
+  "action": "hint -W tabopen"
+ },
+ {
+  "trigger": ";O",
+  "action": "hint -W fillcmdline_notrail open "
+ },
+ {
+  "trigger": ";W",
+  "action": "hint -W fillcmdline_notrail winopen "
+ },
+ {
+  "trigger": ";T",
+  "action": "hint -W fillcmdline_notrail tabopen "
+ },
+ {
+  "trigger": ";d",
+  "action": "hint -W tabopen --discard"
+ },
+ {
+  "trigger": ";gd",
+  "action": "hint -qW tabopen --discard"
+ },
+ {
+  "trigger": ";z",
+  "action": "hint -z"
+ },
+ {
+  "trigger": ";m",
+  "action": "hint -JFc img i => tri.excmds.open('https://lens.google.com/uploadbyurl?url='+i.src)"
+ },
+ {
+  "trigger": ";M",
+  "action": "hint -JFc img i => tri.excmds.tabopen('https://lens.google.com/uploadbyurl?url='+i.src)"
+ },
+ {
+  "trigger": ";gi",
+  "action": "hint -qi"
+ },
+ {
+  "trigger": ";gI",
+  "action": "hint -qI"
+ },
+ {
+  "trigger": ";gk",
+  "action": "hint -qk"
+ },
+ {
+  "trigger": ";gy",
+  "action": "hint -qy"
+ },
+ {
+  "trigger": ";gp",
+  "action": "hint -qp"
+ },
+ {
+  "trigger": ";gP",
+  "action": "hint -qP"
+ },
+ {
+  "trigger": ";gr",
+  "action": "hint -qr"
+ },
+ {
+  "trigger": ";gs",
+  "action": "hint -qs"
+ },
+ {
+  "trigger": ";gS",
+  "action": "hint -qS"
+ },
+ {
+  "trigger": ";ga",
+  "action": "hint -qa"
+ },
+ {
+  "trigger": ";gA",
+  "action": "hint -qA"
+ },
+ {
+  "trigger": ";g;",
+  "action": "hint -q;"
+ },
+ {
+  "trigger": ";g#",
+  "action": "hint -q#"
+ },
+ {
+  "trigger": ";gv",
+  "action": "hint -qW mpvsafe"
+ },
+ {
+  "trigger": ";gw",
+  "action": "hint -qw"
+ },
+ {
+  "trigger": ";gb",
+  "action": "hint -qb"
+ },
+ {
+  "trigger": ";gF",
+  "action": "hint -qb"
+ },
+ {
+  "trigger": ";gf",
+  "action": "hint -q"
+ },
+ {
+  "trigger": "<S-Insert>",
+  "action": "mode ignore"
+ },
+ {
+  "trigger": "<AC-Escape>",
+  "action": "mode ignore"
+ },
+ {
+  "trigger": "<AC-`>",
+  "action": "mode ignore"
+ },
+ {
+  "trigger": "<S-Escape>",
+  "action": "mode ignore"
+ },
+ {
+  "trigger": "<Escape>",
+  "action": "composite mode normal ; hidecmdline"
+ },
+ {
+  "trigger": "<C-[>",
+  "action": "composite mode normal ; hidecmdline"
+ },
+ {
+  "trigger": "a",
+  "action": "current_url bmark"
+ },
+ {
+  "trigger": "A",
+  "action": "bmark"
+ },
+ {
+  "trigger": "zi",
+  "action": "zoom 0.1 true"
+ },
+ {
+  "trigger": "zo",
+  "action": "zoom -0.1 true"
+ },
+ {
+  "trigger": "zm",
+  "action": "zoom 0.5 true"
+ },
+ {
+  "trigger": "zr",
+  "action": "zoom -0.5 true"
+ },
+ {
+  "trigger": "zM",
+  "action": "zoom 0.5 true"
+ },
+ {
+  "trigger": "zR",
+  "action": "zoom -0.5 true"
+ },
+ {
+  "trigger": "zz",
+  "action": "zoom 0"
+ },
+ {
+  "trigger": "zI",
+  "action": "zoom 3"
+ },
+ {
+  "trigger": "zO",
+  "action": "zoom 0.3"
+ },
+ {
+  "trigger": ".",
+  "action": "repeat"
+ },
+ {
+  "trigger": "m",
+  "action": "gobble 1 markadd"
+ },
+ {
+  "trigger": "`",
+  "action": "gobble 1 markjump"
+ }
+]

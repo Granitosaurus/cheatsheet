@@ -12,6 +12,13 @@ filterable list. Sources today:
   since only kitty's bundled interpreter can load its config parser. Multi-key
   shortcuts read `Ctrl + Shift + P, F`. Mouse actions are not listed.
 
+- **tridactyl**: Firefox's tridactyl, normal mode only: the default binds it ships (bundled,
+  `src/tridactyl_defaults.json`, from tridactyl 1.25) with the `bind`, `unbind` and `reset` lines of your
+  `tridactylrc` applied (`~/.config/tridactyl/tridactylrc`, else `~/.tridactylrc`). Tridactyl's live config
+  sits in Firefox's extension storage, which can't be read from outside, so write it out with
+  `:mktridactylrc` to see your own binds. Other modes (`--mode=...`) and `bindurl` are skipped. Key
+  sequences read `g ‣ t`.
+
 A source that cannot be read (driftwm not running, no kitty on the PATH) is
 skipped with a warning in the footer; the rest still show.
 
@@ -36,7 +43,7 @@ action share a row.
 - `driftwm-cheatsheet kitty` starts with `!kitty` already typed (same for
   `driftwm`), which suits a key per source.
 
-Adding a source (say tridactyl) is a variant in `model::Source`, a loader that
+Adding a source is a variant in `model::Source`, a loader that
 turns its output into `Entry`s, and a line in `main::load`.
 
 ## Build and run
@@ -48,8 +55,8 @@ cargo build --release
 target/release/driftwm-cheatsheet
 ```
 
-`--driftwm-from <file|->` and `--kitty-from <file|->` read a source's JSON from a
-file or stdin instead of asking the program (`--from` means `--driftwm-from`); when
+`--driftwm-from <file|->`, `--kitty-from <file|->` and `--tridactyl-from <file|->` (a tridactylrc)
+read a source's data from a file or stdin instead of asking the program (`--from` means `--driftwm-from`); when
 given, only those sources load. Handy to try it outside a session.
 
 ## Install
@@ -75,4 +82,4 @@ Give that `app_id` a window rule to size and place it as a floating overlay.
 
 ## Plans
 
-driftwm and kitty are in; tridactyl's bindings are next, read from its own config or query command.
+driftwm, kitty and tridactyl are in. Tridactyl's visual, hint, ex and insert-mode binds are not listed yet.
