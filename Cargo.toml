@@ -1,8 +1,14 @@
 [package]
-name = "driftwm-cheatsheet"
+name = "cheatsheet-tui"
 version = "0.1.0"
 edition = "2024"
-description = "Terminal cheatsheet of the keybindings a running driftwm has loaded"
+description = "One filterable terminal cheatsheet of keyboard shortcuts from several programs (driftwm, kitty, tridactyl)"
+authors = ["bernard alisauskas"]
+repository = "https://github.com/Granitosaurus/cheatsheet-tui"
+homepage = "https://github.com/Granitosaurus/cheatsheet-tui"
+readme = "README.md"
+keywords = ["cheatsheet", "keybindings", "shortcuts", "tui", "kitty"]
+categories = ["command-line-utilities"]
 license = "GPL-3.0-or-later"
 
 [dependencies]

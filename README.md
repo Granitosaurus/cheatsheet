@@ -1,4 +1,4 @@
-# driftwm-cheatsheet
+# cheatsheet-tui
 
 One terminal cheatsheet of keyboard shortcuts from several sources, in a single
 filterable list. Sources today:
@@ -40,7 +40,7 @@ action share a row.
   starting style. An action bound to
   several keys shows one key per line.
 - **Esc** clears the filter, then quits. **↑ ↓ PgUp PgDn Home End** scroll.
-- `driftwm-cheatsheet kitty` starts with `!kitty` already typed (same for
+- `cheatsheet-tui kitty` starts with `!kitty` already typed (same for
   `driftwm`), which suits a key per source.
 
 Adding a source is a variant in `model::Source`, a loader that
@@ -52,7 +52,7 @@ A standalone crate:
 
 ```sh
 cargo build --release
-target/release/driftwm-cheatsheet
+target/release/cheatsheet-tui
 ```
 
 `--driftwm-from <file|->`, `--kitty-from <file|->` and `--tridactyl-from <file|->` (a tridactylrc)
@@ -62,10 +62,10 @@ given, only those sources load. Handy to try it outside a session.
 ## Install
 
 ```sh
-nix profile install .          # from a checkout; `nix profile remove driftwm-cheatsheet` undoes it
+nix profile install .          # from a checkout; `nix profile remove cheatsheet-tui` undoes it
 ```
 
-or `nix build` and run `result/bin/driftwm-cheatsheet`. The package is `packages.<system>.default`
+or `nix build` and run `result/bin/cheatsheet-tui`. The package is `packages.<system>.default`
 of this flake, if you would rather pull it in as a flake input (note this repo is private, so
 the machine doing the fetching needs a key that can read it).
 
@@ -75,7 +75,7 @@ It is an ordinary terminal program, so any terminal will host it:
 
 ```toml
 [keybindings]
-"mod+slash" = "spawn foot -a cheatsheet driftwm-cheatsheet"
+"mod+slash" = "spawn foot -a cheatsheet cheatsheet-tui"
 ```
 
 Give that `app_id` a window rule to size and place it as a floating overlay.

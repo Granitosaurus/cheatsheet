@@ -1,7 +1,7 @@
 //! Cheatsheet of keyboard shortcuts in one filterable list. Sources: the
 //! running driftwm (`driftwm msg --json bindings`) and kitty (its effective
 //! config, via `kitty +runpy`). A plain terminal program: bind it to a key with
-//! `spawn <terminal> driftwm-cheatsheet`, or give it a scratchpad.
+//! `spawn <terminal> cheatsheet-tui`, or give it a scratchpad.
 
 mod model;
 mod tridactyl;
@@ -19,7 +19,7 @@ use tridactyl::tridactyl_entries;
 const KITTY_SCRIPT: &str = include_str!("kitty_bindings.py");
 
 const USAGE: &str = "\
-Usage: driftwm-cheatsheet [SOURCE...] [--keys glyphs|names] [--driftwm-from <file|->] [--kitty-from <file|->] [--tridactyl-from <file|->]
+Usage: cheatsheet-tui [SOURCE...] [--keys glyphs|names] [--driftwm-from <file|->] [--kitty-from <file|->] [--tridactyl-from <file|->]
 
 One list of keyboard shortcuts from several sources: the running driftwm
 (`driftwm msg --json bindings`) and kitty (defaults merged with your
@@ -47,7 +47,7 @@ fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
-            eprintln!("driftwm-cheatsheet: {message}");
+            eprintln!("cheatsheet-tui: {message}");
             ExitCode::FAILURE
         }
     }

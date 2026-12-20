@@ -1,5 +1,5 @@
 {
-  description = "Terminal cheatsheet of the keybindings a running driftwm has loaded";
+  description = "One filterable terminal cheatsheet of keyboard shortcuts from several programs";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
@@ -11,11 +11,11 @@
     {
       packages = forAllSystems (pkgs: {
         default = pkgs.rustPlatform.buildRustPackage {
-          pname = "driftwm-cheatsheet";
+          pname = "cheatsheet-tui";
           version = "0.1.0";
           src = self;
           cargoLock.lockFile = ./Cargo.lock;
-          meta.mainProgram = "driftwm-cheatsheet";
+          meta.mainProgram = "cheatsheet-tui";
         };
       });
 
