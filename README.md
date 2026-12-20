@@ -1,85 +1,92 @@
 # cheatsheet-tui
 
-One terminal cheatsheet of keyboard shortcuts from several sources, in a single
-filterable list. Sources today:
+One terminal cheatsheet for the keyboard shortcuts of all the programs you use,
+in a single filterable list.
 
-- **driftwm**: the bindings your running compositor has loaded
-  (`driftwm msg --json bindings`): built-in defaults merged with your config,
-  including anything you unbound. Gesture, touch and hot-corner bindings are
-  not listed (the request does not report them yet).
-- **kitty**: kitty's defaults merged with your `kitty.conf` (remaps and
-  removals included), read through `kitty +runpy` (`src/kitty_bindings.py`),
-  since only kitty's bundled interpreter can load its config parser. Multi-key
-  shortcuts read `Ctrl + Shift + P, F`. Mouse actions are not listed.
+![The list, with driftwm, kitty and tridactyl in one place](docs/overview.png)
 
-- **tridactyl**: Firefox's tridactyl, normal mode only: the default binds it ships (bundled,
-  `src/tridactyl_defaults.json`, from tridactyl 1.25) with the `bind`, `unbind` and `reset` lines of your
-  `tridactylrc` applied (`~/.config/tridactyl/tridactylrc`, else `~/.tridactylrc`). Tridactyl's live config
-  sits in Firefox's extension storage, which can't be read from outside, so write it out with
-  `:mktridactylrc` to see your own binds. Other modes (`--mode=...`) and `bindurl` are skipped. Key
-  sequences read `g ‣ t`.
+Type to filter. `!bang` words pick sources, DuckDuckGo style: `!k tab` is
+kitty's tab shortcuts.
 
-A source that cannot be read (driftwm not running, no kitty on the PATH) is
-skipped with a warning in the footer; the rest still show.
+![A filter scoped to one source](docs/kitty-tabs.png)
 
-Each source is grouped into sections (driftwm: Apps, Windows, Navigation, Zoom,
-Bookmarks, Session, Mouse, Modifier taps; kitty: Windows, Clipboard,
-Scrollback, Tabs, Font and look, Kittens, Session), described in plain words,
-and shown next to the action as written in the config. Keys bound to the same
-action share a row.
+Shortcuts come straight from each program's own idea of its bindings (defaults
+merged with your config, remaps and unbinds included), so the list is what is
+actually bound on your machine. Bind it to a key and it is a popup you can
+open from anywhere.
+
+## Sources
+
+| source | where the shortcuts come from | notes |
+|---|---|---|
+| **driftwm** | the running compositor, `driftwm msg --json bindings` | defaults merged with your config. Gesture, touch and hot-corner bindings are not listed (the request does not report them yet). |
+| **kitty** | `kitty +runpy` loading kitty's config parser (`src/sources/kitty_bindings.py`) | defaults merged with your `kitty.conf`. Multi-key shortcuts read `⌃ ⇧ P ‣ F`. Mouse actions are not listed. |
+| **tridactyl** | tridactyl's default normal-mode binds (bundled) with the `bind`, `unbind` and `reset` lines of your `tridactylrc` applied | `~/.config/tridactyl/tridactylrc`, else `~/.tridactylrc`. Tridactyl's live config sits in Firefox's extension storage, which can't be read from outside, so write it out with `:mktridactylrc` to see your own binds. Other modes and `bindurl` are skipped. |
+
+A source that cannot be read (driftwm not running, no kitty on the `PATH`) is
+skipped with a warning in the footer; the rest still show. **Want your program
+in the list?** [Adding a source](CONTRIBUTING.md) is one file and one line.
+
+## Using it
 
 - **Type** to filter: every word must match the keys, wording, action, section
   or source name.
-- **`!bang`** words pick sources, DuckDuckGo style, by any prefix of the name:
-  `!k tab` is kitty's tab shortcuts, `!d zoom` driftwm's zoom ones, `!k !d`
-  both. The bang can sit anywhere in the line.
-- Keys are drawn as keycap glyphs, spaced apart: `⌘` Super, `⌃` Ctrl, `⌥` Alt, `⇧` Shift, then the key
-  (`⌃ ⇧ T`), with `⏎ ⎋ ⌫ ␣ ⇥ ←↑↓→` for the keys that have a symbol and `‣` between the steps of a kitty
-  chord (`⌃ ⇧ P ‣ F`). Typing the words (`super`, `ctrl`, `return`) still filters.
-  **Tab** switches to spelled-out names (`Ctrl + Shift + T`) and back; `--keys glyphs|names` picks the
-  starting style. An action bound to
-  several keys shows one key per line.
+- **`!bang`** words pick sources by any prefix of the name: `!k tab` is kitty's
+  tab shortcuts, `!t hint` tridactyl's hint ones, `!k !t copy` both. The bang
+  can sit anywhere in the line.
+- Keys are drawn as keycap glyphs: `⌘` Super, `⌃` Ctrl, `⌥` Alt, `⇧` Shift,
+  then the key (`⌃ ⇧ T`), with `⏎ ⎋ ⌫ ␣ ⇥ ←↑↓→` for the keys that have a
+  symbol and `‣` between the steps of a key sequence (`⌃ ⇧ P ‣ F`). Typing the
+  words (`super`, `ctrl`, `return`) still filters.
+- **Tab** switches to spelled-out names (`Ctrl + Shift + T`, `y, y`) and back;
+  `--keys glyphs|names` picks the starting style. An action bound to several
+  keys shows one key per line.
 - **Esc** clears the filter, then quits. **↑ ↓ PgUp PgDn Home End** scroll.
-- `cheatsheet-tui kitty` starts with `!kitty` already typed (same for
-  `driftwm`), which suits a key per source.
+- `cheatsheet-tui kitty` starts with `!kitty` already typed (same for any
+  source name), which suits a key per source.
 
-Adding a source is a variant in `model::Source`, a loader that
-turns its output into `Entry`s, and a line in `main::load`.
+![Names style, several sources in one filter](docs/names-multi-source.png)
 
-## Build and run
-
-A standalone crate:
-
-```sh
-cargo build --release
-target/release/cheatsheet-tui
-```
-
-`--driftwm-from <file|->`, `--kitty-from <file|->` and `--tridactyl-from <file|->` (a tridactylrc)
-read a source's data from a file or stdin instead of asking the program (`--from` means `--driftwm-from`); when
-given, only those sources load. Handy to try it outside a session.
+`--<source>-from <file|->` (`--driftwm-from`, `--kitty-from`,
+`--tridactyl-from`; `--from` means `--driftwm-from`) reads a source's data from
+a file or stdin instead of asking the program (for tridactyl, a tridactylrc).
+When given, only those sources load. Handy to try things outside a session.
 
 ## Install
 
+From a checkout, with a Rust toolchain:
+
 ```sh
-nix profile install .          # from a checkout; `nix profile remove cheatsheet-tui` undoes it
+cargo install --path .
 ```
 
-or `nix build` and run `result/bin/cheatsheet-tui`. The package is `packages.<system>.default`
-of this flake, if you would rather pull it in as a flake input (note this repo is private, so
-the machine doing the fetching needs a key that can read it).
+With Nix:
+
+```sh
+nix run github:Granitosaurus/cheatsheet-tui
+nix profile install github:Granitosaurus/cheatsheet-tui   # `nix profile remove cheatsheet-tui` undoes it
+```
+
+or as a flake input: the package is `packages.<system>.default`.
 
 ## Bind it to a key
 
-It is an ordinary terminal program, so any terminal will host it:
+It is an ordinary terminal program, so any terminal will host it. For
+driftwm (`config.toml`):
 
 ```toml
 [keybindings]
-"mod+slash" = "spawn foot -a cheatsheet cheatsheet-tui"
+"mod+slash" = "spawn kitty --class cheatsheet --override font_size=14 cheatsheet-tui"
 ```
 
 Give that `app_id` a window rule to size and place it as a floating overlay.
+Other compositors and hotkey daemons work the same way: spawn a terminal that
+runs `cheatsheet-tui`.
 
-## Plans
+## Contributing
 
-driftwm, kitty and tridactyl are in. Tridactyl's visual, hint, ex and insert-mode binds are not listed yet.
+New sources are the most useful contribution; see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+GPL-3.0-or-later; see [LICENSE](LICENSE).
