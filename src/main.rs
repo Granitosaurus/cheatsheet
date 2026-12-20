@@ -1,47 +1,18 @@
-//! Cheatsheet of keyboard shortcuts in one filterable list. Sources: the
-//! running driftwm (`driftwm msg --json bindings`) and kitty (its effective
-//! config, via `kitty +runpy`). A plain terminal program: bind it to a key with
+//! Cheatsheet of keyboard shortcuts in one filterable list, from the sources
+//! in `sources/`. A plain terminal program: bind it to a key with
 //! `spawn <terminal> cheatsheet-tui`, or give it a scratchpad.
 
+mod keys;
 mod model;
-mod tridactyl;
+mod sources;
 mod ui;
 
 use std::io::Read;
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
-use model::{App, Entry, KeyStyle, Source, entries, kitty_entries, parse_reply};
-use tridactyl::tridactyl_entries;
-
-/// Prints kitty's effective shortcuts as JSON; run via `kitty +runpy`.
-const KITTY_SCRIPT: &str = include_str!("kitty_bindings.py");
-
-const USAGE: &str = "\
-Usage: cheatsheet-tui [SOURCE...] [--keys glyphs|names] [--driftwm-from <file|->] [--kitty-from <file|->] [--tridactyl-from <file|->]
-
-One list of keyboard shortcuts from several sources: the running driftwm
-(`driftwm msg --json bindings`) and kitty (defaults merged with your
-kitty.conf, read through `kitty +runpy`) and tridactyl (its default normal-mode
-binds with your tridactylrc applied). A source that cannot be read is
-skipped with a warning in the footer.
-
-Type to filter: every word must match the keys, wording, action, section or
-source. A word starting with ! picks sources instead, by any prefix of the
-name (`!k tab` = kitty, filter `tab`); several bangs mean any of them.
-SOURCE words on the command line (driftwm, kitty, tridactyl) start with that bang
-already typed.
-
---keys picks how keys are drawn: glyphs (`⌃ ⇧ T`, the default) or names
-(`Ctrl + Shift + T`); Tab switches while it is open. Typing either form
-filters in both.
-
---driftwm-from / --kitty-from / --tridactyl-from (--from means --driftwm-from)
-read a source's JSON (for tridactyl, a tridactylrc) from a file (or stdin with `-`) instead, to try things outside a session;
-when given, only those sources are loaded.
-
-↑/↓ PgUp/PgDn Home/End scroll, Esc clears the filter and then quits.";
+use model::{App, Entry, KeyStyle};
 
 fn main() -> ExitCode {
     match run() {
@@ -53,38 +24,70 @@ fn main() -> ExitCode {
     }
 }
 
-/// Where each source reads its data from.
-#[derive(Default)]
-struct Inputs {
-    driftwm: Option<String>,
-    kitty: Option<String>,
-    tridactyl: Option<String>,
+fn usage() -> String {
+    let sources: String = sources::ALL
+        .iter()
+        .map(|p| format!("  {:<10} {}\n", p.source().name(), p.about()))
+        .collect();
+    let flags: String = sources::ALL
+        .iter()
+        .map(|p| format!(" [--{}-from <file|->]", p.source().name()))
+        .collect();
+    format!(
+        "\
+Usage: cheatsheet-tui [SOURCE...] [--keys glyphs|names]{flags}
+
+One list of keyboard shortcuts from several programs. Sources:
+
+{sources}
+A source that cannot be read is skipped with a warning in the footer.
+
+Type to filter: every word must match the keys, wording, action, section or
+source. A word starting with ! picks sources instead, by any prefix of the
+name (`!k tab` = kitty, filter `tab`); several bangs mean any of them.
+SOURCE words on the command line start with that bang already typed.
+
+--keys picks how keys are drawn: glyphs (`⌃ ⇧ T`, the default) or names
+(`Ctrl + Shift + T`); Tab switches while it is open. Typing either form
+filters in both.
+
+--<source>-from reads that source's data from a file (or stdin with `-`)
+instead of asking the program, to try things outside a session; when given,
+only those sources are loaded. (`--from` means `--driftwm-from`.)
+
+↑/↓ PgUp/PgDn Home/End scroll, Esc clears the filter and then quits."
+    )
 }
 
 fn run() -> Result<(), String> {
     let mut args = std::env::args().skip(1);
-    let mut inputs = Inputs::default();
+    // Source name -> file to read its data from, for the `--<name>-from` flags.
+    let mut inputs: Vec<(&'static str, String)> = Vec::new();
     let mut filter = String::new();
     let mut style = KeyStyle::Glyphs;
     while let Some(arg) = args.next() {
-        let mut path = |flag: &str| args.next().ok_or_else(|| format!("{flag} needs a value"));
+        let mut value = |flag: &str| args.next().ok_or_else(|| format!("{flag} needs a value"));
+        let from_flag = sources::ALL.iter().map(|p| p.source().name()).find(|name| {
+            arg == format!("--{name}-from") || (arg == "--from" && *name == "driftwm")
+        });
+        if let Some(name) = from_flag {
+            inputs.push((name, value(&arg)?));
+            continue;
+        }
         match arg.as_str() {
             "-h" | "--help" => {
-                println!("{USAGE}");
+                println!("{}", usage());
                 return Ok(());
             }
-            "--from" | "--driftwm-from" => inputs.driftwm = Some(path(&arg)?),
-            "--kitty-from" => inputs.kitty = Some(path(&arg)?),
-            "--tridactyl-from" => inputs.tridactyl = Some(path(&arg)?),
             "--keys" => {
-                let value = path(&arg)?;
+                let value = value(&arg)?;
                 style = KeyStyle::parse(&value)
                     .ok_or_else(|| format!("--keys takes glyphs or names, not {value:?}"))?;
             }
-            word if Source::ALL.iter().any(|s| s.name() == word) => {
+            word if sources::ALL.iter().any(|p| p.source().name() == word) => {
                 filter.push_str(&format!("!{word} "));
             }
-            _ => return Err(format!("unrecognised argument {arg:?}\n\n{USAGE}")),
+            _ => return Err(format!("unrecognised argument {arg:?}\n\n{}", usage())),
         }
     }
 
@@ -99,30 +102,26 @@ fn run() -> Result<(), String> {
 
 /// Every source's entries, in source order, plus a warning per source that
 /// failed. Fails only when nothing loaded.
-fn load(inputs: &Inputs) -> Result<(Vec<Entry>, Vec<String>), String> {
-    let explicit = inputs.driftwm.is_some() || inputs.kitty.is_some() || inputs.tridactyl.is_some();
+fn load(inputs: &[(&'static str, String)]) -> Result<(Vec<Entry>, Vec<String>), String> {
     let mut all = Vec::new();
     let mut warnings = Vec::new();
-    for source in Source::ALL {
-        let from = match source {
-            Source::Driftwm => &inputs.driftwm,
-            Source::Kitty => &inputs.kitty,
-            Source::Tridactyl => &inputs.tridactyl,
-        };
-        if explicit && from.is_none() {
+    for provider in sources::ALL {
+        let name = provider.source().name();
+        let from = inputs
+            .iter()
+            .rev()
+            .find(|(n, _)| *n == name)
+            .map(|(_, f)| f);
+        if !inputs.is_empty() && from.is_none() {
             continue;
         }
-        let loaded = match (source, from) {
-            (Source::Driftwm, Some(f)) => read_source(f).and_then(|j| driftwm_entries(&j)),
-            (Source::Driftwm, None) => fetch_from_driftwm().and_then(|j| driftwm_entries(&j)),
-            (Source::Kitty, Some(f)) => read_source(f).and_then(|j| kitty_entries(&j)),
-            (Source::Kitty, None) => fetch_from_kitty().and_then(|j| kitty_entries(&j)),
-            (Source::Tridactyl, Some(f)) => read_source(f).and_then(|rc| tridactyl_entries(&rc)),
-            (Source::Tridactyl, None) => tridactyl_entries(&read_tridactylrc()),
+        let loaded = match from {
+            Some(file) => read_source(file).and_then(|text| provider.load(Some(&text))),
+            None => provider.load(None),
         };
         match loaded {
             Ok(entries) => all.extend(entries),
-            Err(e) => warnings.push(format!("{}: {}", source.name(), first_line(&e))),
+            Err(e) => warnings.push(format!("{name}: {}", first_line(&e))),
         }
     }
     if all.is_empty() {
@@ -137,59 +136,6 @@ fn load(inputs: &Inputs) -> Result<(Vec<Entry>, Vec<String>), String> {
 
 fn first_line(text: &str) -> &str {
     text.lines().next().unwrap_or(text)
-}
-
-fn driftwm_entries(json: &str) -> Result<Vec<Entry>, String> {
-    Ok(entries(&parse_reply(json)?))
-}
-
-/// Ask kitty itself for its shortcuts: only its bundled interpreter can load
-/// its config parser.
-fn fetch_from_kitty() -> Result<String, String> {
-    let output = Command::new("kitty")
-        .args(["+runpy", KITTY_SCRIPT])
-        .output()
-        .map_err(|e| format!("cannot run `kitty`: {e}"))?;
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        let last = stderr.lines().last().unwrap_or("").trim();
-        return Err(format!("`kitty +runpy` failed: {last}"));
-    }
-    String::from_utf8(output.stdout).map_err(|e| e.to_string())
-}
-
-/// The user's tridactylrc, wherever tridactyl looks for it (`$XDG_CONFIG_HOME`
-/// or `~/.config/tridactyl/tridactylrc`, then `~/.tridactylrc`); empty when
-/// there is none, so the defaults alone are shown.
-fn read_tridactylrc() -> String {
-    let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
-    let config = std::env::var_os("XDG_CONFIG_HOME")
-        .map(std::path::PathBuf::from)
-        .or_else(|| home.as_ref().map(|h| h.join(".config")));
-    let candidates = [
-        config.map(|c| c.join("tridactyl/tridactylrc")),
-        home.map(|h| h.join(".tridactylrc")),
-    ];
-    candidates
-        .into_iter()
-        .flatten()
-        .find_map(|p| std::fs::read_to_string(p).ok())
-        .unwrap_or_default()
-}
-
-fn fetch_from_driftwm() -> Result<String, String> {
-    let output = Command::new("driftwm")
-        .args(["msg", "--json", "bindings"])
-        .output()
-        .map_err(|e| format!("cannot run `driftwm`: {e}"))?;
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(format!(
-            "`driftwm msg bindings` failed: {} (needs a running driftwm that has the `bindings` request)",
-            stderr.trim()
-        ));
-    }
-    String::from_utf8(output.stdout).map_err(|e| e.to_string())
 }
 
 fn read_source(source: &str) -> Result<String, String> {
@@ -243,11 +189,11 @@ mod tests {
     use std::ops::ControlFlow;
 
     use super::*;
-    use crate::model::tests::SAMPLE;
+    use crate::sources::driftwm;
 
     fn app() -> App {
         App::new(
-            entries(&parse_reply(SAMPLE).unwrap()),
+            driftwm::sample_entries(),
             Vec::new(),
             String::new(),
             KeyStyle::Glyphs,

@@ -156,10 +156,8 @@ mod tests {
     use ratatui::backend::TestBackend;
 
     use super::*;
-    use crate::model::{
-        KeyStyle, entries, kitty_entries, parse_reply,
-        tests::{KITTY_SAMPLE, SAMPLE},
-    };
+    use crate::model::KeyStyle;
+    use crate::sources::{driftwm, kitty};
 
     fn screen(app: &mut App, width: u16, height: u16) -> Vec<String> {
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
@@ -177,8 +175,8 @@ mod tests {
     }
 
     fn app() -> App {
-        let mut all = entries(&parse_reply(SAMPLE).unwrap());
-        all.extend(kitty_entries(KITTY_SAMPLE).unwrap());
+        let mut all = driftwm::sample_entries();
+        all.extend(kitty::sample_entries());
         App::new(all, Vec::new(), String::new(), KeyStyle::Glyphs)
     }
 

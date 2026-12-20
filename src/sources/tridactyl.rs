@@ -12,7 +12,49 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
-use crate::model::{Entry, Group, Source, glyph_step, merge_same_action, pretty_step};
+use super::Provider;
+use crate::keys::{key_glyph, modifier_glyph, pretty_key_part, pretty_modifier};
+use crate::model::{Entry, Group, Source, merge_same_action};
+
+pub const SOURCE: Source = Source::new("tridactyl");
+
+pub struct Tridactyl;
+
+impl Provider for Tridactyl {
+    fn source(&self) -> Source {
+        SOURCE
+    }
+
+    fn about(&self) -> &'static str {
+        "tridactyl's default normal-mode binds with your tridactylrc applied"
+    }
+
+    fn load(&self, input: Option<&str>) -> Result<Vec<Entry>, String> {
+        match input {
+            Some(rc) => tridactyl_entries(rc),
+            None => tridactyl_entries(&read_tridactylrc()),
+        }
+    }
+}
+
+/// The user's tridactylrc, wherever tridactyl looks for it (`$XDG_CONFIG_HOME`
+/// or `~/.config/tridactyl/tridactylrc`, then `~/.tridactylrc`); empty when
+/// there is none, so the defaults alone are shown.
+fn read_tridactylrc() -> String {
+    let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+    let config = std::env::var_os("XDG_CONFIG_HOME")
+        .map(std::path::PathBuf::from)
+        .or_else(|| home.as_ref().map(|h| h.join(".config")));
+    let candidates = [
+        config.map(|c| c.join("tridactyl/tridactylrc")),
+        home.map(|h| h.join(".tridactylrc")),
+    ];
+    candidates
+        .into_iter()
+        .flatten()
+        .find_map(|p| std::fs::read_to_string(p).ok())
+        .unwrap_or_default()
+}
 
 const DEFAULTS: &str = include_str!("tridactyl_defaults.json");
 
@@ -24,7 +66,7 @@ struct Bind {
 
 /// The effective normal-mode binds: bundled defaults, then `rc` applied.
 /// `rc` is the text of a tridactylrc (empty for none).
-pub fn tridactyl_entries(rc: &str) -> Result<Vec<Entry>, String> {
+fn tridactyl_entries(rc: &str) -> Result<Vec<Entry>, String> {
     let defaults: Vec<Bind> = serde_json::from_str(DEFAULTS)
         .map_err(|e| format!("bad bundled tridactyl defaults: {e}"))?;
     let defaults: BTreeMap<String, String> = defaults
@@ -40,7 +82,7 @@ pub fn tridactyl_entries(rc: &str) -> Result<Vec<Entry>, String> {
             let steps = split_keys(&trigger);
             let (group, what) = describe(&action);
             Entry {
-                source: Source::Tridactyl,
+                source: SOURCE,
                 group,
                 keys: vec![
                     steps
@@ -112,6 +154,60 @@ fn apply_rc(binds: &mut BTreeMap<String, String>, defaults: &BTreeMap<String, St
             _ => {}
         }
     }
+}
+
+/// One tridactyl key press: `j`, `G`, `<C-a>` or `<AS-Escape>`, split into
+/// modifier names (`ctrl`, ...) and the key as written. Bare characters keep
+/// their case: `G` is not `g`.
+fn tridactyl_step(step: &str) -> (Vec<&'static str>, String) {
+    let Some(inner) = step.strip_prefix('<').and_then(|s| s.strip_suffix('>')) else {
+        return (Vec::new(), step.to_owned());
+    };
+    let (mods, key) = match inner.split_once('-') {
+        Some((m, k)) if !k.is_empty() && m.chars().all(|c| "ACMS".contains(c)) => (m, k),
+        _ => ("", inner),
+    };
+    let names = mods
+        .chars()
+        .map(|c| match c {
+            'A' => "alt",
+            'C' => "ctrl",
+            'M' => "super",
+            _ => "shift",
+        })
+        .collect();
+    (names, key.to_owned())
+}
+
+/// A tridactyl key press as keycap glyphs: `<C-a>` as `⌃ A`.
+fn glyph_step(step: &str) -> String {
+    let (mods, key) = tridactyl_step(step);
+    let key = match key.strip_prefix("Arrow") {
+        Some(dir) => key_glyph(dir),
+        None if key.chars().count() == 1 && mods.is_empty() => key,
+        None if key.chars().count() == 1 => key.to_uppercase(),
+        None => key_glyph(&key),
+    };
+    mods.iter()
+        .filter_map(|m| modifier_glyph(m).map(str::to_owned))
+        .chain([key])
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// A tridactyl key press spelled out: `<C-a>` as `Ctrl + A`.
+fn pretty_step(step: &str) -> String {
+    let (mods, key) = tridactyl_step(step);
+    let key = match key.chars().count() {
+        1 if mods.is_empty() => key,
+        1 => key.to_uppercase(),
+        _ => pretty_key_part(key.strip_prefix("Arrow").unwrap_or(&key)),
+    };
+    mods.iter()
+        .filter_map(|m| pretty_modifier(m).map(str::to_owned))
+        .chain([key])
+        .collect::<Vec<_>>()
+        .join(" + ")
 }
 
 /// `gx$` as `["g", "x", "$"]`, `<C-a>j` as `["<C-a>", "j"]`: one step per
