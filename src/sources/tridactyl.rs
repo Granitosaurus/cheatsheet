@@ -238,7 +238,7 @@ fn describe(action: &str) -> (Group, String) {
             "open" => s(Group::Navigation, "Edit this URL"),
             "tabopen" => s(Group::Tabs, "Edit this URL in a new tab"),
             "winopen" => s(Group::Tabs, "Edit this URL in a new window"),
-            "bmark" => s(Group::Bookmarks, "Bookmark this page"),
+            "bmark" => s(Group::Bookmarks, "Bookmark this page, after editing"),
             _ => (Group::Other, action.to_owned()),
         },
         "fillcmdline" | "fillcmdline_notrail" => match arg {
@@ -249,6 +249,7 @@ fn describe(action: &str) -> (Group, String) {
             "tabopen search" => s(Group::Tabs, "Search in a new tab"),
             "tab" => s(Group::Tabs, "Switch to a tab by name"),
             "taball" => s(Group::Tabs, "Switch to a tab in any window"),
+            "" if name == "fillcmdline_notrail" => s(Group::Session, "Open the command line"),
             _ => (Group::Other, action.to_owned()),
         },
         "scrollline" => s(
@@ -281,7 +282,7 @@ fn describe(action: &str) -> (Group, String) {
             "100 x" => s(Group::Scrolling, "Scroll to the right edge"),
             _ => (Group::Other, action.to_owned()),
         },
-        "hint" => describe_hint(arg, action),
+        "hint" => describe_hint(arg),
         "back" => s(Group::Navigation, "Back"),
         "forward" => s(Group::Navigation, "Forward"),
         "home" if arg.is_empty() => s(Group::Navigation, "Go to the home page"),
@@ -299,7 +300,7 @@ fn describe(action: &str) -> (Group, String) {
         "urlroot" => s(Group::Navigation, "Go to the site's root"),
         "jumpprev" => s(Group::Navigation, "Jump back in the jump list"),
         "jumpnext" => s(Group::Navigation, "Jump forward in the jump list"),
-        "changelistjump" => s(Group::Navigation, "Jump to the last edit"),
+        "changelistjump" => s(Group::Navigation, "Focus the last text field you used"),
         "reader" => s(Group::Navigation, "Reader view"),
         "viewsource" => s(Group::Navigation, "View the page source"),
         "focusinput" => s(Group::Navigation, "Focus a text field"),
@@ -337,7 +338,7 @@ fn describe(action: &str) -> (Group, String) {
         "splitnext" => s(Group::Tabs, "Next split"),
         "qall" => s(Group::Session, "Quit Firefox"),
         "help" => s(Group::Session, "Help"),
-        "bmark" => s(Group::Bookmarks, "Bookmark the hinted page"),
+        "bmark" => s(Group::Bookmarks, "Bookmark this page"),
         "gobble" => match arg {
             "1 markadd" => s(Group::Bookmarks, "Set a mark"),
             "1 markjump" => s(Group::Bookmarks, "Jump to a mark"),
@@ -358,43 +359,68 @@ fn describe(action: &str) -> (Group, String) {
         "mode" => s(Group::Session, &format!("Mode: {arg}")),
         "nmode" => s(Group::Session, "Pass the next key to the page"),
         "composite" if arg.starts_with("mode normal") => s(Group::Session, "Back to normal mode"),
-        "rot13" => s(Group::Other, "Rot13 the page"),
-        "jumble" => s(Group::Other, "Jumble the page"),
+        "rot13" => s(Group::Other, "Rot13 the page text"),
+        "jumble" => s(Group::Other, "Jumble the middle letters of every word"),
+        _ if action.starts_with("js tri.excmds.composite('tabprev;', 'tabclose #')") => {
+            s(Group::Tabs, "Close the tab and go to the previous one")
+        }
         _ => (Group::Other, action.to_owned()),
     }
 }
 
-/// `hint -b` and friends: what picking a link with that flag does.
-fn describe_hint(arg: &str, action: &str) -> (Group, String) {
-    let what = match arg {
-        "" => "Follow a link",
-        "-b" => "Follow a link in a background tab",
-        "-qb" | "-q" => "Follow links, one after another",
-        "-i" => "Open an image",
-        "-I" => "Open an image in a new tab",
-        "-k" => "Delete an element",
-        "-K" => "Delete an element (sticky ones too)",
-        "-y" => "Copy a link's URL",
-        "-p" => "Copy an element's text",
-        "-P" => "Paste into an element",
-        "-h" => "Select an element (visual mode)",
-        "-r" => "Read an element's text aloud",
-        "-s" => "Save the link's target",
-        "-S" => "Save the image",
-        "-a" => "Save the link as",
-        "-A" => "Save the image as",
-        "-; *" => "Focus an element",
-        "-#" => "Copy an element's anchor URL",
-        "-w" => "Open a link in a new window",
-        "-W tabopen" => "Open a link's URL in the command line, for a new tab",
-        "-W mpvsafe" => "Play a link with mpv",
-        "-V" => "Copy a link's canonical URL",
-        "-z" => "Scroll an element to the top",
-        "-W tabopen --discard" => "Open a link in a discarded tab",
-        _ => return (Group::Hints, format!("Hint: {arg}")),
+/// `hint -b` and friends: what picking a link with those flags does. Flags
+/// as in tridactyl's `:hint` documentation; `-q` keeps hinting after each pick.
+fn describe_hint(arg: &str) -> (Group, String) {
+    let (quick, flags) = match arg.strip_prefix("-q") {
+        Some(rest) if !rest.is_empty() => (true, format!("-{rest}")),
+        Some(_) => (true, String::new()),
+        None => (false, arg.to_owned()),
     };
-    let _ = action;
-    (Group::Hints, what.to_owned())
+    let base = match flags.as_str() {
+        "" => "Follow a link".to_owned(),
+        "-t" => "Open a link in a new tab".to_owned(),
+        "-b" => "Open a link in a background tab".to_owned(),
+        "-w" => "Open a link in a new window".to_owned(),
+        "-y" => "Copy a link's URL".to_owned(),
+        "-p" => "Copy an element's text".to_owned(),
+        "-P" => "Copy an element's title or alt text".to_owned(),
+        "-#" => "Copy an element's anchor URL".to_owned(),
+        "-h" => "Select an element, like click-and-drag".to_owned(),
+        "-r" => "Read an element aloud".to_owned(),
+        "-i" => "View an image".to_owned(),
+        "-I" => "View an image in a new tab".to_owned(),
+        "-k" => "Delete an element from the page".to_owned(),
+        "-K" => "Hide an element".to_owned(),
+        "-s" => "Download a link's target".to_owned(),
+        "-S" => "Download an image".to_owned(),
+        "-a" => "Download a link's target, choosing where".to_owned(),
+        "-A" => "Download an image, choosing where".to_owned(),
+        "-z" => "Scroll an element to the top".to_owned(),
+        "-V" => "Hint invisible elements too".to_owned(),
+        "-W mpvsafe" => "Play a link with mpv".to_owned(),
+        "-W tabopen" => "Open a link in a new tab".to_owned(),
+        "-W tabopen --discard" => "Open a link in a new tab, without loading it".to_owned(),
+        "-W fillcmdline_notrail open" => "Edit a link's URL, then open it".to_owned(),
+        "-W fillcmdline_notrail tabopen" => {
+            "Edit a link's URL, then open it in a new tab".to_owned()
+        }
+        "-W fillcmdline_notrail winopen" => {
+            "Edit a link's URL, then open it in a new window".to_owned()
+        }
+        f if f.starts_with("-;") => "Focus an element, to scroll it".to_owned(),
+        f if f.contains("yankimage") => "Copy an image".to_owned(),
+        f if f.contains("lens.google.com") && f.contains("tabopen") => {
+            "Search an image with Google Lens, in a new tab".to_owned()
+        }
+        f if f.contains("lens.google.com") => "Search an image with Google Lens".to_owned(),
+        f => return (Group::Hints, format!("Hint: {f}")),
+    };
+    let what = if quick {
+        format!("{base} (and keep hinting)")
+    } else {
+        base
+    };
+    (Group::Hints, what)
 }
 
 #[cfg(test)]
@@ -402,7 +428,7 @@ mod tests {
     use super::*;
 
     fn find<'a>(e: &'a [Entry], raw: &str) -> &'a Entry {
-        e.iter().find(|e| e.raw == raw).unwrap()
+        e.iter().find(|e| e.raw.trim() == raw).unwrap()
     }
 
     #[test]
@@ -445,6 +471,41 @@ mod tests {
         assert!(e.iter().all(|e| e.raw != "ex.accept_line"));
         assert_eq!(find(&e, "source").keys, [", ‣ r"]);
         assert_eq!(find(&e, "tabnext").keys, ["K"]);
+    }
+
+    #[test]
+    fn hint_flags_are_worded_and_quick_ones_say_so() {
+        let e = tridactyl_entries("").unwrap();
+        assert_eq!(find(&e, "hint -y").what, "Copy a link's URL");
+        assert_eq!(
+            find(&e, "hint -P").what,
+            "Copy an element's title or alt text"
+        );
+        assert_eq!(
+            find(&e, "hint -qA").what,
+            "Download an image, choosing where (and keep hinting)"
+        );
+        assert_eq!(
+            find(&e, "hint -W fillcmdline_notrail open").what,
+            "Edit a link's URL, then open it"
+        );
+        assert!(
+            e.iter()
+                .filter(|e| e.group == Group::Hints)
+                .all(|e| !e.what.starts_with("Hint:")),
+            "every default hint flag has wording"
+        );
+    }
+
+    #[test]
+    fn every_default_bind_has_a_section_and_wording() {
+        let e = tridactyl_entries("").unwrap();
+        let unworded: Vec<_> = e
+            .iter()
+            .filter(|e| e.what == e.raw)
+            .map(|e| &e.raw)
+            .collect();
+        assert!(unworded.is_empty(), "no wording for {unworded:?}");
     }
 
     #[test]
